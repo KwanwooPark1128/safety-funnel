@@ -24,7 +24,12 @@ from scipy.optimize import least_squares
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.model import REFERENCE_CAR  # noqa: E402
-from src.model.lateral import A_lateral, B_lateral, lqr_gain  # noqa: E402
+from src.model.lateral import (  # noqa: E402
+    A_lateral,
+    A_sideslip_yaw,
+    B_lateral,
+    lqr_gain,
+)
 from src.model.se2 import euler_drift  # noqa: E402
 
 # --- Lecture 2/3, open-loop eigenvalues of A(vx), 2-state vy/r subsystem ---
@@ -52,29 +57,12 @@ SE2_DRIFT = 0.84
 SE2_ONE_STEP = 0.025
 
 
-def A_lateral_2state(p, Cf: float, Cr: float, vx: float) -> np.ndarray:
-    """(vy, r) subsystem. Same 2*C convention as src/model/lateral.py."""
-    m, Iz, lf, lr = p.m, p.Iz, p.lf, p.lr
-    return np.array(
-        [
-            [
-                -(2 * Cf + 2 * Cr) / (m * vx),
-                -(2 * lf * Cf - 2 * lr * Cr) / (m * vx) - vx,
-            ],
-            [
-                -(2 * lf * Cf - 2 * lr * Cr) / (Iz * vx),
-                -(2 * lf**2 * Cf + 2 * lr**2 * Cr) / (Iz * vx),
-            ],
-        ]
-    )
-
-
 def _residuals(theta, p):
     """Match trace and determinant at every speed -- basis-independent."""
     Cf, Cr = theta
     res = []
     for vx, eigs in LECTURE_OPEN_LOOP.items():
-        A = A_lateral_2state(p, Cf, Cr, vx)
+        A = A_sideslip_yaw(p, vx, Cf, Cr)
         want = np.array(eigs)
         res.append((np.trace(A) - want.sum().real) / 10.0)
         res.append((np.linalg.det(A) - np.prod(want).real) / 1000.0)
@@ -106,7 +94,7 @@ def main() -> None:
     print()
     print(f"  {'vx':>5} {'lecture eigs':>28} {'fitted eigs':>28}")
     for vx, eigs in LECTURE_OPEN_LOOP.items():
-        got = np.linalg.eigvals(A_lateral_2state(p, Cf, Cr, vx))
+        got = np.linalg.eigvals(A_sideslip_yaw(p, vx, Cf, Cr))
         got = got[np.argsort(-got.real)]
         want = np.array(eigs)
         want = want[np.argsort(-want.real)]

@@ -56,6 +56,33 @@ def B_lateral(p) -> np.ndarray:
     return np.array([[0.0], [2 * p.Cf / p.m], [0.0], [2 * p.Cf * p.lf / p.Iz]])
 
 
+def A_sideslip_yaw(p, vx: float, Cf: float | None = None, Cr: float | None = None):
+    """The (vy, r) subsystem -- the 2x2 model the lecture tabulates on p.28.
+
+    Same physics as the (vy, r) block of A_lateral; the error model just adds the
+    kinematic integrators for e1 and e2, which contribute two zero eigenvalues
+    and leave the nonzero ones untouched. Kept separate because the lecture's
+    table is stated for this form, and because tools/calibrate_lecture.py has to
+    evaluate it at CANDIDATE stiffnesses while recovering Cf and Cr -- hence the
+    overrides.
+    """
+    Cf = p.Cf if Cf is None else Cf
+    Cr = p.Cr if Cr is None else Cr
+    m, Iz, lf, lr = p.m, p.Iz, p.lf, p.lr
+    return np.array(
+        [
+            [
+                -(2 * Cf + 2 * Cr) / (m * vx),
+                -(2 * lf * Cf - 2 * lr * Cr) / (m * vx) - vx,
+            ],
+            [
+                -(2 * lf * Cf - 2 * lr * Cr) / (Iz * vx),
+                -(2 * lf**2 * Cf + 2 * lr**2 * Cr) / (Iz * vx),
+            ],
+        ]
+    )
+
+
 def lqr_gain(A: np.ndarray, B: np.ndarray, Q: np.ndarray, R: np.ndarray) -> np.ndarray:
     """Continuous-time LQR gain K solving the ARE. Requires scipy."""
     from scipy.linalg import solve_continuous_are
@@ -132,6 +159,23 @@ def _stability_limit(eigs: np.ndarray, amplification) -> float:
         else:
             hi = mid
     return lo
+
+
+def min_speed_for_step(p, h: float, limit_fn, v_lo: float = 1.0, v_hi: float = 40.0):
+    """Lowest speed at which an explicit step of size h is still stable.
+
+    Lecture 2/3 p.29 puts it the other way round: "There is a speed below which
+    10 Hz is simply not available: Euler needs 6.6 m/s, RK4 needs 5.3 m/s."
+    Below the returned speed the fastest mode is too fast for that step and the
+    integration diverges -- which is the same failure as the top rows of the p.28
+    table, read along the speed axis instead of the step axis.
+    """
+    from scipy.optimize import brentq
+
+    def excess(v: float) -> float:
+        return limit_fn(np.linalg.eigvals(A_lateral(p, v))) - h
+
+    return float(brentq(excess, v_lo, v_hi))
 
 
 def euler_stability_limit(eigs: np.ndarray) -> float:

@@ -41,6 +41,17 @@ lqr_closed_loop:
     - [-4.09, -5.63]
   tol: 0.05
 
+min_speed_for_10hz:
+  # "Where the Step You Can Afford Runs Out" (p.29). The p.28 failure read along
+  # the speed axis: with Ts = 0.1 s there is a speed below which the integration
+  # simply diverges. Note RK4 only moves the threshold -- it does not remove it,
+  # which is why the slide lists shortening the step, going implicit, or swapping
+  # to the kinematic model as the three honest fixes.
+  Ts: 0.1
+  euler_mps: 6.6
+  rk4_mps: 5.3
+  tol_mps: 0.1
+
 open_loop_stability:
   # "A Failure You Will Meet": eigenvalues of the 2-state (vy, r) single-track
   # model, and what a 0.1 s step does to them. RK4 is worse than Euler at 2 m/s

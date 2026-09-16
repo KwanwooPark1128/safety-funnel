@@ -25,9 +25,11 @@ import yaml
 from src.model import REFERENCE_CAR
 from src.model.lateral import (
     A_lateral,
+    A_sideslip_yaw,
     B_lateral,
     closed_loop_eigs,
     euler_stability_limit,
+    min_speed_for_step,
     open_loop_tau_fast,
     required_rate_hz,
     rk4_stability_limit,
@@ -223,3 +225,94 @@ def test_reproduces_lecture_closed_loop_eigenvalues(targets):
     got = np.sort_complex(eigs)
     want = np.sort_complex(expected)
     assert np.allclose(got, want, atol=cfg["tol"]), f"got {got}, want {want}"
+
+
+def test_reproduces_lecture_open_loop_table(targets):
+    """The p.28 table "A Failure You Will Meet", every row and both R columns.
+
+    This is the table Cf and Cr were recovered from, so it is not independent
+    evidence -- but it IS the regression guard: if anyone edits A(vx) or the
+    stiffnesses, this breaks loudly instead of quietly shifting every result.
+    """
+    cfg = targets["open_loop_stability"]
+    Ts = cfg["Ts"]
+
+    for row in cfg["rows"]:
+        vx = row["vx"]
+        A = A_sideslip_yaw(REFERENCE_CAR, vx)
+
+        got = np.sort_complex(np.linalg.eigvals(A))
+        want = np.sort_complex(np.array([complex(re, im) for re, im in row["eigs"]]))
+        assert np.allclose(got, want, atol=cfg["tol_eig"]), (
+            f"vx={vx}: eigenvalues {got} vs lecture {want}"
+        )
+
+        # Amplification per step: |R(Ts*lambda)| for each scheme (lecture p.24).
+        z = Ts * np.linalg.eigvals(A)
+        r_euler = float(np.max(np.abs(1.0 + z)))
+        r_rk4 = float(np.max(np.abs(1 + z + z**2 / 2 + z**3 / 6 + z**4 / 24)))
+
+        assert r_euler == pytest.approx(row["R_euler"], abs=cfg["tol_amp"]), (
+            f"vx={vx}: |R_Euler| {r_euler:.2f} vs lecture {row['R_euler']}"
+        )
+        assert r_rk4 == pytest.approx(row["R_rk4"], abs=cfg["tol_amp"]), (
+            f"vx={vx}: |R_RK4| {r_rk4:.2f} vs lecture {row['R_rk4']}"
+        )
+
+
+def test_rk4_is_worse_than_euler_at_the_lowest_speed(targets):
+    """The counter-intuitive row: four times the cost and it diverges harder.
+
+    Outside the stability region the z^4/24 term dominates, so the higher-order
+    scheme blows up faster. Lecture p.28: "RK4 does not rescue the low-speed
+    rows." Worth a test of its own -- it is the reason we do not reach for RK4 to
+    fix a low-speed problem.
+    """
+    rows = {r["vx"]: r for r in targets["open_loop_stability"]["rows"]}
+    assert rows[2.0]["R_rk4"] > rows[2.0]["R_euler"], "lecture data itself disagrees"
+
+    A = A_sideslip_yaw(REFERENCE_CAR, 2.0)
+    z = 0.1 * np.linalg.eigvals(A)
+    r_euler = float(np.max(np.abs(1.0 + z)))
+    r_rk4 = float(np.max(np.abs(1 + z + z**2 / 2 + z**3 / 6 + z**4 / 24)))
+
+    assert r_euler > 1.0 and r_rk4 > 1.0, "both should diverge at 2 m/s with Ts=0.1"
+    assert r_rk4 > r_euler
+
+
+def test_reproduces_lecture_min_speed_for_10hz(targets):
+    """p.29: with Ts = 0.1 s, Euler needs 6.6 m/s and RK4 needs 5.3 m/s.
+
+    The same failure as p.28 read along the speed axis. RK4 moves the threshold
+    by about 1.3 m/s and leaves the failure in place -- which is why the slide's
+    three honest fixes are a shorter step, an implicit step, or swapping to the
+    kinematic model below walking pace.
+    """
+    cfg = targets["min_speed_for_10hz"]
+    Ts, tol = cfg["Ts"], cfg["tol_mps"]
+
+    v_euler = min_speed_for_step(REFERENCE_CAR, Ts, euler_stability_limit)
+    v_rk4 = min_speed_for_step(REFERENCE_CAR, Ts, rk4_stability_limit)
+
+    assert v_euler == pytest.approx(cfg["euler_mps"], abs=tol), (
+        f"Euler needs {v_euler:.2f} m/s, lecture says {cfg['euler_mps']}"
+    )
+    assert v_rk4 == pytest.approx(cfg["rk4_mps"], abs=tol), (
+        f"RK4 needs {v_rk4:.2f} m/s, lecture says {cfg['rk4_mps']}"
+    )
+    assert v_rk4 < v_euler, "RK4 should move the threshold down, not up"
+
+
+def test_plant_rate_clears_the_threshold_everywhere(targets):
+    """Our 200 Hz plant must be stable across the whole scenario envelope.
+
+    The lecture's point is that 10 Hz is unavailable below ~5-6 m/s. Our
+    scenarios go down to 2 m/s, so this checks the rate we actually chose rather
+    than the one the slide warns about.
+    """
+    v_rk4_200 = min_speed_for_step(
+        REFERENCE_CAR, 1.0 / PLANT_HZ, rk4_stability_limit, v_lo=0.05, v_hi=40.0
+    )
+    assert v_rk4_200 < 2.0, (
+        f"200 Hz only stable above {v_rk4_200:.2f} m/s, but scenarios reach 2 m/s"
+    )
