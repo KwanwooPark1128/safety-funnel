@@ -1,0 +1,41 @@
+{
+  // The repo sits on the Windows filesystem but the tests run from WSL, so
+  // Python drops its bytecode caches here where the explorer picks them up.
+  // The Makefile sets PYTHONDONTWRITEBYTECODE, so these should stay empty --
+  // hidden anyway in case something is run without it.
+  "files.exclude": {
+    "**/__pycache__": true,
+    "**/*.pyc": true,
+    "**/.pytest_cache": true
+  },
+  "search.exclude": {
+    "**/__pycache__": true,
+    "**/.pytest_cache": true,
+    "results/**": true
+  },
+  "files.watcherExclude": {
+    "**/__pycache__/**": true,
+    "**/.pytest_cache/**": true,
+    "**/results/**": true
+  },
+
+  // Keep the repo LF-only to match .gitattributes; a CRLF sneaking into the
+  // container would change a hash and break S6.
+  "files.eol": "\n",
+  "files.trimTrailingWhitespace": true,
+  "files.insertFinalNewline": true,
+
+  // Interpreter note: the virtualenv lives inside WSL at
+  // ~/.venvs/safety-funnel and is NOT reachable from Windows-side VS Code.
+  // For working Python IntelliSense, reopen this folder with
+  // "WSL: Reopen Folder in WSL" and select that interpreter there.
+  "python.testing.pytestEnabled": true,
+  "python.testing.pytestArgs": ["tests"],
+
+  "[python]": {
+    "editor.rulers": [88]
+  },
+  "[yaml]": {
+    "editor.tabSize": 2
+  }
+}

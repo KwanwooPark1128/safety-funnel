@@ -11,6 +11,10 @@ VENV ?= $(HOME)/.venvs/safety-funnel
 PY   := $(VENV)/bin/python
 PIP  := $(VENV)/bin/pip
 
+# This tree is on the Windows filesystem, so bytecode caches written by WSL show
+# up in the editor. Nothing here imports often enough for the cache to matter.
+export PYTHONDONTWRITEBYTECODE := 1
+
 .DEFAULT_GOAL := help
 .PHONY: help venv test test-v gate lint clean reproduce
 
