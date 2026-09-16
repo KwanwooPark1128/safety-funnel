@@ -11,8 +11,6 @@ hand-written copy anywhere.
 """
 from __future__ import annotations
 
-from typing import Callable
-
 import casadi as ca
 
 # Discretiser name -> expected global order of accuracy.
