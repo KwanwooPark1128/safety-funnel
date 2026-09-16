@@ -1,0 +1,8 @@
+# The batch runs and the reproducibility container are Linux. Normalise to LF in
+# the repository so a Windows checkout cannot smuggle CRLF into the image and
+# change a hash (design doc v2.1, S6).
+* text=auto eol=lf
+
+*.png binary
+*.pdf binary
+*.mp4 binary

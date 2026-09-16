@@ -1,0 +1,55 @@
+# Fast Vehicle Trajectory Planning with Dynamics-Aware Safety Funnels
+#
+# Design doc v2.0 pass criterion S6: clean checkout + one command, same result
+# on another machine. `make reproduce` is that one command.
+#
+# Run from WSL / Linux. The venv lives outside the repo on purpose: this tree is
+# on the Windows filesystem (/mnt/c/...), and a venv there pays the 9p penalty on
+# every import.
+
+VENV ?= $(HOME)/.venvs/safety-funnel
+PY   := $(VENV)/bin/python
+PIP  := $(VENV)/bin/pip
+
+.DEFAULT_GOAL := help
+.PHONY: help venv test test-v gate lint clean reproduce
+
+help:
+	@echo "make venv      - create the virtualenv and install dependencies"
+	@echo "make test      - run the unit test suite"
+	@echo "make gate      - week 1-2 gate: the four lecture study-task tests"
+	@echo "make reproduce - full held-out batch (not implemented until week 8)"
+	@echo "make clean     - remove caches and generated results"
+
+$(VENV)/bin/python:
+	python3 -m venv $(VENV)
+	$(PIP) install -q --upgrade pip
+	$(PIP) install -q casadi numpy scipy osqp pytest pyyaml
+
+venv: $(VENV)/bin/python
+	@$(PY) -c "import casadi, numpy, scipy, osqp; \
+print('casadi', casadi.__version__, '| numpy', numpy.__version__, \
+'| scipy', scipy.__version__, '| osqp', osqp.__version__)"
+
+test: venv
+	$(PY) -m pytest tests -q
+
+test-v: venv
+	$(PY) -m pytest tests -v
+
+# The week 1-2 gate, named explicitly so it can be quoted in the report.
+gate: venv
+	@echo "== week 1-2 gate: integrator order / SE(2) drift / A(V) / Jacobian =="
+	$(PY) -m pytest tests -v --tb=short -rs
+
+lint: venv
+	@$(PY) -m compileall -q src tests && echo "compile ok"
+
+reproduce:
+	@echo "not implemented yet -- week 8 gate (design doc v2.0 Section 5.3)"
+	@exit 1
+
+clean:
+	rm -rf .pytest_cache
+	find . -name __pycache__ -type d -prune -exec rm -rf {} +
+	@echo "results/ left alone; remove by hand if you mean it"

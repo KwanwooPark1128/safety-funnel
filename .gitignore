@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Batch output. Results are reproduced by `make reproduce`, not committed.
+# Summary tables and figures that go in the report are added explicitly.
+results/**
+!results/.gitkeep
+!results/**/summary*.csv
+!results/**/*.md

@@ -1,0 +1,61 @@
+# FROZEN PARAMETERS -- NOT YET FROZEN.
+#
+# Design doc v2.1 Section 1.1, freeze protocol:
+#   tune on the design split -> commit and TAG this file -> only then run held-out.
+#
+# Week 12 writes this file for real. It is committed empty now so the protocol is
+# visible in the repository from the start, and so `git log` on this one path
+# shows exactly when the freeze happened and what changed after it. If anything
+# in here moves after the held-out run, that fact goes in the report and the
+# seeds are regenerated.
+
+frozen: false
+frozen_at: null          # ISO date, filled at freeze
+frozen_commit: null      # the tag that marks the freeze
+tuned_on: design         # which split these came from; must stay `design`
+
+# --- funnel parameters (week 5-6) ---
+funnel:
+  kappa_margin: null           # multiplier on kappa_max, <= 1
+  friction_polygon_sides: 16   # design doc 2.3, inner polygon approximation
+  lateral_margin: null         # [m]
+  speed_trust_region: null     # [m/s] |v_k - v_bar_k| <= this
+  kappa_rate_max: null         # [1/m/s] steering-rate limit on curvature
+
+# --- planner (week 3, 5-6) ---
+planner:
+  horizon_s: 4.0
+  rate_hz: 10.0
+  scp_max_iter: null
+  scp_tol: null
+  weights: {tracking: null, effort: null, jerk: null}
+
+# --- tracker (week 3) ---
+# Q and R are a DESIGN CHOICE, not a property of the car: the worst-case rate
+# they imply moves 3.7x across reasonable weightings (design doc 1.2e). They are
+# recorded here so the rate justification can be reproduced.
+tracker:
+  kind: null                   # lqr | stanley -- decision outstanding
+  rate_hz: null                # 50 or 100 -- decision outstanding, see 1.2e
+  low_speed_switch_mps: 5.0
+  Q: [[1.0, 0.0, 0.0, 0.0],
+      [0.0, 0.0, 0.0, 0.0],
+      [0.0, 0.0, 1.0, 0.0],
+      [0.0, 0.0, 0.0, 0.0]]
+  R: [[1.0]]
+
+# --- plant (week 1-2, done) ---
+plant:
+  model: dynamic_bicycle
+  rate_hz: 200.0
+  integrator: rk4
+  steering_lag_s: 0.08
+  tyre_saturation: true
+  measurement_noise: null
+
+# --- latency injection (week 3) ---
+# Quantised, not wall-clock: S6 demands the same result on another machine, and
+# raw wall-clock timing cannot deliver that (design doc 1.4a).
+latency:
+  mode: quantised
+  deadline_miss_policy: hold_previous_then_decelerate
