@@ -63,9 +63,11 @@ class MergeRoad:
     n_through      number of lanes that continue past the merge      [-]
     lane_width     lane width, same for all lanes                    [m]
     drop_at        arc length where the dropping lane ends           [m]
-    segments       reference-curve geometry; default is straight ->
-                   gentle left arc -> straight, so the lateral-acceleration
-                   constraint is actually exercised at highway speed.
+    segments       reference-curve geometry. Defaults to straight, which is
+                   what a lane drop is sited on. To add a bend, pass segments
+                   explicitly and keep R >= 400 m: highway geometry at 20-24
+                   m/s does not go tighter, and anything that does makes the
+                   merge infeasible rather than difficult.
     """
 
     def __init__(
@@ -82,10 +84,26 @@ class MergeRoad:
             raise ValueError("drop_at must be positive")
 
         if segments is None:
-            # 150 m radius at 24 m/s gives a_lat = 576/150 = 3.84 m/s^2, just
-            # under the 0.5*mu*g = 3.92 validity bound -- so the constraint bites
-            # for a fast vehicle on the arc but the road is still drivable.
-            segments = [Segment(120.0), Segment(140.0, radius=150.0), Segment(140.0)]
+            # STRAIGHT by default. An earlier version put a 150 m arc through the
+            # merge so the lateral-acceleration bound would "actually bite", and
+            # that was wrong twice over:
+            #
+            #   1. R = 150 m is not a highway curve. At 22 m/s it costs 3.23
+            #      m/s^2, about 0.33 g, where highway geometry for this speed
+            #      wants R >= 400-500 m and roughly a tenth of that. A lane drop
+            #      sited on such a bend is not a road anyone builds.
+            #   2. The bound did not need the help. Lateral acceleration on this
+            #      scenario comes from the LANE CHANGE, not from the road: on a
+            #      straight, a third of the candidate set is already rejected for
+            #      cornering too hard (tools/envelope_probe.py). The constraint
+            #      was never decorative.
+            #
+            # Worse, the arc ended exactly where the lane did, so the whole merge
+            # had to happen on the bend and some states had no feasible candidate
+            # at all. Curvature stays available as a parameter -- pass segments
+            # explicitly, keeping R >= 400 m to stay in the range real geometry
+            # uses -- but it is opt-in, not the default.
+            segments = [Segment(400.0)]
 
         self.curve = ReferenceCurve(segments, ds=ds)
         self.lane_width = float(lane_width)
@@ -176,8 +194,9 @@ class MergeRoad:
             return np.where(kappa > 1e-9, np.sqrt(a_lat_max / np.maximum(kappa, 1e-9)), np.inf)
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
+        kappa = self.curve.max_abs_kappa
+        shape = "straight" if kappa == 0.0 else f"Rmin={1.0 / kappa:.0f} m"
         return (
             f"<MergeRoad {len(self.through)} through + 1 dropping, "
-            f"L={self.curve.length:.0f} m, drop at {self.drop_at:.0f} m, "
-            f"Rmin={1.0 / self.curve.max_abs_kappa:.0f} m>"
+            f"L={self.curve.length:.0f} m, drop at {self.drop_at:.0f} m, {shape}>"
         )

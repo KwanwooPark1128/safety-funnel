@@ -165,23 +165,29 @@ def test_drop_past_the_end_of_the_road_is_refused():
 # 5. The speed ceiling the lateral bound implies
 # --------------------------------------------------------------------- #
 def test_speed_ceiling_matches_the_lateral_validity_bound():
-    """v_max = sqrt(a_lat_max / kappa), and the default arc bites at 24 m/s."""
-    p = REFERENCE_CAR
-    a_lat_max = 0.5 * p.mu * p.g  # 3.92 m/s^2, the lecture's conservative rule
+    """v_max = sqrt(a_lat_max / kappa) on a bend we opt into explicitly."""
+    a_lat_max = REFERENCE_CAR.a_lat_max
 
-    road = MergeRoad()
-    s_arc = 190.0  # inside the 150 m arc of the default geometry
-    assert abs(float(road.driven_curvature(s_arc, 0.0))) > 1e-6
+    # R = 450 m is inside the range highway geometry actually uses at these
+    # speeds. The default road is straight; curvature is opt-in.
+    road = MergeRoad(segments=[Segment(120.0), Segment(180.0, radius=450.0), Segment(200.0)],
+                     drop_at=380.0)
+    s_arc = 200.0
+    kappa = abs(float(road.driven_curvature(s_arc, 0.0)))
+    assert kappa > 1e-6
 
     v_max = float(road.max_speed_at(s_arc, 0.0, a_lat_max))
-    kappa = abs(float(road.driven_curvature(s_arc, 0.0)))
     assert v_max == pytest.approx(np.sqrt(a_lat_max / kappa), rel=1e-12)
 
-    # The whole point of choosing R = 150 m: the top of the operating range is
-    # just outside what the bound allows, so the constraint is not decorative.
-    assert 22.0 < v_max < 25.0, f"arc no longer exercises the lateral bound: v_max={v_max:.2f}"
+    # A realistic bend does NOT cap the operating range on its own: the ceiling
+    # sits above 24 m/s, so what rejects candidates is the lane change, not the
+    # road. That is the whole reason the default road is straight.
+    assert v_max > 24.0, f"R = 450 m should not cap the speed range: v_max={v_max:.2f}"
 
 
-def test_speed_ceiling_is_unbounded_on_a_straight():
+def test_the_default_road_is_straight():
+    """A lane drop is sited on a straight. Curvature is a parameter, not a default."""
     road = MergeRoad()
-    assert np.isinf(float(road.max_speed_at(10.0, 0.0, 3.92)))
+    assert road.curve.max_abs_kappa == 0.0
+    assert np.isinf(float(road.max_speed_at(10.0, 0.0, REFERENCE_CAR.a_lat_max)))
+    assert "straight" in repr(road)

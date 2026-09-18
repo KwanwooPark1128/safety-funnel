@@ -311,7 +311,17 @@ def generate(
     """
     grid = grid or CandidateGrid()
 
-    lanes = [lane for lane in road.lanes if bool(np.all(lane.exists_at(s0)))]
+    # ADJACENT LANES ONLY. A lane change is a one-lane primitive: to reach the
+    # lane two over you would have to cross the one between, which is a second
+    # manoeuvre with its own gap to find, not a single path. Offering a
+    # dropping-lane-to-lane-2 quintic would be drawing a move no driver and no
+    # production planner makes in one go -- and for this scenario it is pointless
+    # anyway, since the ego's goal is just to be out of the lane that ends.
+    here = min(road.lanes, key=lambda lane: abs(lane.d_center - d0))
+    lanes = [
+        lane for lane in road.lanes
+        if abs(lane.index - here.index) <= 1 and bool(np.all(lane.exists_at(s0)))
+    ]
 
     paths: list[PathCandidate] = []
     for lane in lanes:

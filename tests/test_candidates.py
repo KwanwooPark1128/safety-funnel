@@ -164,15 +164,39 @@ def test_a_short_fast_lane_change_exceeds_the_validity_bound():
 # --------------------------------------------------------------------- #
 # 4. Generation -- availability is a road question
 # --------------------------------------------------------------------- #
-def test_generator_offers_every_lane_and_speed_combination():
+def test_generator_offers_only_the_current_lane_and_its_neighbours():
+    """A lane change is a one-lane primitive -- no jumping across a lane."""
     road = MergeRoad()
     grid = CandidateGrid(transition_lengths=(40.0, 60.0), speed_offsets=(-2.0, 0.0),
                          include_stop=False)
     cands = generate(road, s0=20.0, d0=-3.5, v0=18.0, acc0=0.0, v_ref=20.0, grid=grid)
 
-    n_lanes = len(road.lanes)  # dropping still exists at s = 20
-    assert len(cands) == n_lanes * 2 * 2
-    assert {c.path.target_lane.index for c in cands} == {lane.index for lane in road.lanes}
+    # From the dropping lane (index -1) only itself and lane 0 are reachable.
+    assert {c.path.target_lane.index for c in cands} == {-1, 0}
+    assert len(cands) == 2 * 2 * 2
+
+    # Lanes 1 and 2 exist on this road but must not be offered: reaching them
+    # means crossing lane 0 first.
+    assert {lane.index for lane in road.through} == {0, 1, 2}
+
+
+def test_neighbours_move_with_the_ego():
+    """Once in lane 0, lane 1 becomes reachable and the dropping lane still is."""
+    road = MergeRoad()
+    grid = CandidateGrid(transition_lengths=(60.0,), speed_offsets=(0.0,), include_stop=False)
+    cands = generate(road, s0=20.0, d0=0.0, v0=18.0, acc0=0.0, v_ref=20.0, grid=grid)
+    assert {c.path.target_lane.index for c in cands} == {-1, 0, 1}
+
+
+def test_a_two_lane_jump_is_never_offered_from_anywhere():
+    road = MergeRoad()
+    for d0 in (-3.5, 0.0, 3.5, 7.0):
+        cands = generate(road, s0=20.0, d0=d0, v0=18.0, acc0=0.0, v_ref=20.0)
+        here = min(road.lanes, key=lambda lane: abs(lane.d_center - d0))
+        for c in cands:
+            assert abs(c.path.target_lane.index - here.index) <= 1, (
+                f"from d={d0} the planner offered lane {c.path.target_lane.index}"
+            )
 
 
 def test_generator_drops_a_lane_change_that_would_finish_past_the_drop():
