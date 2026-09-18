@@ -16,12 +16,13 @@ PIP  := $(VENV)/bin/pip
 export PYTHONDONTWRITEBYTECODE := 1
 
 .DEFAULT_GOAL := help
-.PHONY: help venv test test-v gate lint clean reproduce
+.PHONY: help venv test test-v gate lint clean reproduce probe
 
 help:
 	@echo "make venv      - create the virtualenv and install dependencies"
 	@echo "make test      - run the unit test suite"
 	@echo "make gate      - week 1-2 gate: the four lecture study-task tests"
+	@echo "make probe     - envelope diagnostic: which check rejects, and where"
 	@echo "make reproduce - full held-out batch (not implemented until week 8)"
 	@echo "make clean     - remove caches and generated results"
 
@@ -45,6 +46,11 @@ test-v: venv
 gate: venv
 	@echo "== week 1-2 gate: integrator order / SE(2) drift / A(V) / Jacobian =="
 	$(PY) -m pytest tests -v --tb=short -rs
+
+# Envelope diagnostic. ARGS lets you move the drop or straighten the road:
+#   make probe ARGS="--drop 330"
+probe: venv
+	$(PY) tools/envelope_probe.py $(ARGS)
 
 lint: venv
 	@$(PY) -m compileall -q src tests && echo "compile ok"
