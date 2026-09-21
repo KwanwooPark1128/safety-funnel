@@ -12,6 +12,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from src.model.params import REFERENCE_CAR
 from src.planner.candidates import (
     Candidate,
     CandidateGrid,
@@ -167,7 +168,7 @@ def test_a_short_fast_lane_change_exceeds_the_validity_bound():
 def test_generator_offers_only_the_current_lane_and_its_neighbours():
     """A lane change is a one-lane primitive -- no jumping across a lane."""
     road = MergeRoad()
-    grid = CandidateGrid(transition_lengths=(40.0, 60.0), speed_offsets=(-2.0, 0.0),
+    grid = CandidateGrid(transition_times=(2.5, 3.5), speed_offsets=(-2.0, 0.0),
                          include_stop=False)
     cands = generate(road, s0=20.0, d0=-3.5, v0=18.0, acc0=0.0, v_ref=20.0, grid=grid)
 
@@ -183,7 +184,7 @@ def test_generator_offers_only_the_current_lane_and_its_neighbours():
 def test_neighbours_move_with_the_ego():
     """Once in lane 0, lane 1 becomes reachable and the dropping lane still is."""
     road = MergeRoad()
-    grid = CandidateGrid(transition_lengths=(60.0,), speed_offsets=(0.0,), include_stop=False)
+    grid = CandidateGrid(transition_times=(3.5,), speed_offsets=(0.0,), include_stop=False)
     cands = generate(road, s0=20.0, d0=0.0, v0=18.0, acc0=0.0, v_ref=20.0, grid=grid)
     assert {c.path.target_lane.index for c in cands} == {-1, 0, 1}
 
@@ -202,7 +203,7 @@ def test_a_two_lane_jump_is_never_offered_from_anywhere():
 def test_generator_drops_a_lane_change_that_would_finish_past_the_drop():
     """Leaving the dropping lane must complete while that lane still exists."""
     road = MergeRoad(drop_at=260.0)
-    grid = CandidateGrid(transition_lengths=(40.0, 80.0), speed_offsets=(0.0,),
+    grid = CandidateGrid(transition_times=(2.5, 5.0), speed_offsets=(0.0,),
                          include_stop=False)
 
     # At s = 200 the 80 m transition would end at 280 > 260, so it is not offered
@@ -221,6 +222,66 @@ def test_generator_does_not_offer_a_lane_that_has_ended():
 
 def test_stop_candidate_is_included_when_asked():
     road = MergeRoad()
-    grid = CandidateGrid(transition_lengths=(60.0,), speed_offsets=(0.0,), include_stop=True)
+    grid = CandidateGrid(transition_times=(3.5,), speed_offsets=(0.0,), include_stop=True)
     cands = generate(road, s0=20.0, d0=-3.5, v0=18.0, acc0=0.0, v_ref=20.0, grid=grid)
     assert any(c.speed.v_target == 0.0 for c in cands)
+
+
+# --------------------------------------------------------------------- #
+# 5. The grid is in TIME, and that is what makes it speed-independent
+# --------------------------------------------------------------------- #
+def test_a_duration_grid_costs_the_same_lateral_acceleration_at_every_speed():
+    """a_lat = 5.7735 * dd / T^2 once L = v*T -- the speed cancels.
+
+    This is the property that makes the grid mean the same thing at 8 m/s and at
+    24 m/s. A distance grid does not have it: the same 40 m is a relaxed change
+    at walking pace and an impossible one on the motorway.
+    """
+    road = MergeRoad(segments=[Segment(900.0)])
+    grid = CandidateGrid()
+    T = grid.transition_times[0]
+
+    peaks = []
+    for v in (8.0, 14.0, 20.0, 24.0):
+        L = grid.lengths_at(v)[0]
+        assert L == pytest.approx(v * T)
+        cand = Candidate(
+            path=make_path(road, road.through[0], s0=20.0, d0=-3.5, dd0=0.0, ddd0=0.0, L=L),
+            speed=make_speed(s0=20.0, v0=v, acc0=0.0, v_target=v, T=6.0),
+        )
+        peaks.append(cand.sample(road, dt=0.01).peak_a_lat)
+
+    # Not exactly constant: the cancellation is exact for the d'' term, but the
+    # composed curvature divides by (1 + d'^2)^1.5, and a slower car gets a
+    # shorter L and therefore a larger d'. The residual spread is a few percent
+    # and always in the safe direction (slower = slightly less demanding).
+    assert max(peaks) - min(peaks) < 0.10, f"should be near speed-independent, got {peaks}"
+    ideal = 5.7735 * 3.5 / T**2
+    assert all(p == pytest.approx(ideal, rel=0.05) for p in peaks)
+    assert peaks == sorted(peaks), "the d' correction should grow with speed, not shrink"
+
+
+def test_every_rung_of_the_default_grid_is_feasible():
+    """No rung may be dead. A distance grid wasted a third of the budget at speed."""
+    road = MergeRoad(segments=[Segment(900.0)])
+    env_limit = REFERENCE_CAR.a_lat_max
+    grid = CandidateGrid()
+
+    for v in (8.0, 16.0, 24.0):
+        for L in grid.lengths_at(v):
+            cand = Candidate(
+                path=make_path(road, road.through[0], s0=20.0, d0=-3.5, dd0=0.0, ddd0=0.0, L=L),
+                speed=make_speed(s0=20.0, v0=v, acc0=0.0, v_target=v, T=6.0),
+            )
+            peak = cand.sample(road, dt=0.01).peak_a_lat
+            assert peak <= env_limit, (
+                f"rung L={L:.1f} m at v={v} m/s is dead on arrival: "
+                f"{peak:.2f} > {env_limit:.2f}"
+            )
+
+
+def test_the_speed_floor_keeps_the_quintic_well_posed():
+    """At a crawl, L = v*T would collapse; the floor stops that."""
+    grid = CandidateGrid()
+    assert grid.lengths_at(0.0) == grid.lengths_at(grid.v_floor)
+    assert min(grid.lengths_at(0.0)) > 0.0

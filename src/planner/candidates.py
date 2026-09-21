@@ -273,21 +273,50 @@ class Sampled:
 class CandidateGrid:
     """The candidate set. Its size is the planner's only compute knob.
 
-    transition_lengths  lane-change distances to try                  [m]
-    speed_offsets       target speeds relative to the reference speed [m/s]
-    horizon             planning horizon T                            [s]
-    include_stop        add a decelerate-to-zero candidate
+    transition_times  lane-change DURATIONS to try                  [s]
+    speed_offsets     target speeds relative to the reference speed [m/s]
+    horizon           planning horizon T                            [s]
+    include_stop      add a decelerate-to-zero candidate
+
+    Durations, not distances. The binding constraint on a lane change is
+    lateral acceleration, and for a quintic profile
+
+        a_lat = v^2 * 5.7735 * dd / L^2      with L = v * T
+              = 5.7735 * dd / T^2
+
+    -- the speed cancels. A 3.5 m change therefore costs 3.23 m/s^2 at T = 2.5 s
+    whether the car is doing 8 m/s or 24 m/s, and the minimum feasible duration
+    under 0.5*mu*g is 2.27 s at every speed.
+
+    Fixing DISTANCES instead put the grid in the wrong place at both ends: an
+    earlier (40, 60, 80) m grid offered a 10-second lane change at 8 m/s, which
+    would consume the whole remaining lane, while at 24 m/s the 40 m rung was
+    1.67 s and could never pass the envelope -- a third of the candidate budget
+    spent on trajectories guaranteed to be rejected.
+
+    The three rungs are brisk / ordinary / relaxed, and they mean the same thing
+    at every speed.
     """
 
-    transition_lengths: tuple[float, ...] = (40.0, 60.0, 80.0)
+    transition_times: tuple[float, ...] = (2.5, 3.5, 5.0)
     speed_offsets: tuple[float, ...] = (-4.0, -2.0, 0.0, 2.0)
     horizon: float = 4.0
     include_stop: bool = True
 
+    # Speed floor used to turn a duration into a distance. Below this the ego is
+    # outside the scenario's operating range anyway, and L -> 0 would produce a
+    # degenerate quintic.
+    v_floor: float = 5.0
+
+    def lengths_at(self, v: float) -> tuple[float, ...]:
+        """Transition distances this grid implies at speed v."""
+        v_eff = max(float(v), self.v_floor)
+        return tuple(v_eff * T for T in self.transition_times)
+
     @property
     def size_hint(self) -> int:
         """Nominal candidate count -- lanes are not known here, so per-lane."""
-        return len(self.transition_lengths) * (len(self.speed_offsets) + int(self.include_stop))
+        return len(self.transition_times) * (len(self.speed_offsets) + int(self.include_stop))
 
 
 def generate(
@@ -325,7 +354,7 @@ def generate(
 
     paths: list[PathCandidate] = []
     for lane in lanes:
-        for L in grid.transition_lengths:
+        for L in grid.lengths_at(v0):
             # A lane change must complete while the lane we are leaving still
             # exists; otherwise the manoeuvre is a fiction.
             if road.dropping.contains(d0) and lane is not road.dropping:

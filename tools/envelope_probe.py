@@ -175,7 +175,7 @@ its left. `s` is how far it has driven, measured ALONG the road.
         print("  change itself, which is where it comes from on a real lane drop too.")
 
     print(f"\nEvery 0.1 s the planner draws up to {len(road.lanes)} lanes x "
-          f"{len(grid.transition_lengths)} lane-change distances x "
+          f"{len(grid.transition_times)} lane-change durations x "
           f"{len(grid.speed_offsets) + int(grid.include_stop)} speeds of possible moves,")
     print("then throws out the ones the car physically cannot do. Below: how many")
     print("survive, at four moments of the same drive.")
