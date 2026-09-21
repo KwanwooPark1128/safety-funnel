@@ -1,6 +1,6 @@
 """Trajectory tracker -- turns a chosen plan into steering and acceleration.
 
-Design doc v5.2 Section 3.2e. Week 3, module 5 of the closed loop.
+Design doc v6.0 Section 3.2e. Week 3, module 5 of the closed loop.
 
 SHARED BY EVERY ARM. A, B, C and D differ only in how they plan; they hand the
 same kind of trajectory to the same tracker. If the arms used different trackers

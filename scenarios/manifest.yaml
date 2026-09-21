@@ -1,4 +1,4 @@
-# Scenario splits and traffic modes. Design doc v5.1.
+# Scenario splits and traffic modes. Design doc v6.0.
 #
 # This file is the contract: seeds, strata and traffic semantics are fixed HERE,
 # before any results exist, so "what we tuned on" and "what we report" can never
@@ -38,6 +38,21 @@ traffic:
   lane_change: false        # no MOBIL -- see note above; week 13 stretch
   occupy_lanes: [0, 1, 2]
   lane2_density: {min: 0.3, max: 0.9}
+
+  # ANTICIPATORY YIELDING. IDM alone is reflexive -- a vehicle brakes because
+  # something appeared ahead, whether that is a merging car or a cardboard box.
+  # This layer lets a mainline driver decide, BEFORE the ego is physically a
+  # leader, whether to open a gap, from what it can observe: the ego's drift
+  # toward the lane, its indicator, and how little lane it has left. Without it
+  # the project has reaction but not negotiation.
+  #
+  # Courtesy is HIDDEN from the ego: it sees behaviour, not intent.
+  # Calibrated from exiD by asking whether a mainline vehicle decelerated
+  # BEFORE the merging vehicle entered its lane.
+  yielding:
+    enabled: true
+    courtesy_per_vehicle: sampled_from_fitted_distribution
+    observable_by_ego: false
 
   # TWO MODES. The second research question is whether the C-vs-D ranking
   # changes when traffic responds to the ego, so both modes must differ ONLY in
@@ -90,6 +105,23 @@ randomise:
   gap_distribution: fitted_from_exid       # see config/idm_params.yaml
   idm_params_per_vehicle: sampled_from_fitted_distribution
   mu: {nominal: 0.8}
+
+# Results are reported PER REGIME, not averaged. One scenario, four interaction
+# characters -- averaging them hides exactly the cases that carry information.
+interaction_regimes:
+  cooperative:   "someone opens a gap"
+  uncooperative: "nobody yields; a natural gap must be found"
+  dense:         "force in or stop"
+  sparse:        "easy"
+
+# The ego predicts mainline vehicles with IDM. Giving it the traffic's own
+# parameters would mean it knows the future exactly, which no real system does.
+# It gets perturbed ones instead, with the spread taken from the fitted
+# population rather than chosen.
+prediction:
+  model: idm
+  ego_knows_true_parameters: false
+  parameter_spread: fitted_population_spread
 
 feasibility_coupling:
   rule: >

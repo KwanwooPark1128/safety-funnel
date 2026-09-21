@@ -1,11 +1,19 @@
 """Measured tracking-error margin -- the contribution.
 
-Design doc v5.2 Section 2. Weeks 6-7.
+Design doc v6.0 Section 2. Weeks 6-7.
 
 NAMING. In the control literature a "funnel" is an invariant set with a proof
 attached. What we build is an empirical quantile bound with no guarantee, so
 every document and the presentation say MEASURED TRACKING-ERROR MARGIN. This
 directory keeps the short name because it is a path, not a claim.
+
+A CHANCE CONSTRAINT, NOT A TUNED NUMBER. Taking a quantile of a measured error
+distribution IS a probabilistic constraint: the plan must be safe with
+confidence 1 - epsilon, where epsilon is the exceedance we allow. Framing it
+that way rather than as "we picked p90" is what makes this a formulation rather
+than a procedure, puts it in the course's own Module 3 vocabulary (robust and
+stochastic MPC, chance constraints), and turns an arbitrary choice into a swept
+axis: epsilon in {0.20, 0.10, 0.05, 0.01} is reported, not assumed.
 
 WHAT IT IS. The point-mass planner proposes trajectories it has no way of
 knowing the car cannot follow exactly. We do not argue about how far off it

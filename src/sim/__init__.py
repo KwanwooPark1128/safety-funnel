@@ -1,6 +1,6 @@
 """Closed loop, plant, and batch runner.
 
-Design doc v5.2 Sections 3.2c and 3.2f. Week 3-4, modules 6 and 7.
+Design doc v6.0 Sections 3.2c and 3.2f. Week 3-4, modules 6 and 7.
 
     predict (10 Hz) -> plan (10 Hz) -> LATENCY -> track (50 Hz) -> plant (200 Hz)
          ^                                                              |
