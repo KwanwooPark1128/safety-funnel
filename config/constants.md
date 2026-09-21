@@ -89,6 +89,67 @@ This is the weakest block in the repository.
 
 ---
 
+## 6. The one constant that needs explaining out loud
+
+`5.7735` appears wherever a lane change is costed, and it is the number an
+examiner is most likely to stop on. "It is a mathematical constant" is not an
+answer anyone can use. It has a physical meaning: **it is the price of
+smoothness.**
+
+### What it multiplies
+
+For a lane change of width `w` completed over distance `L`, the hardest moment
+of the manoeuvre demands a curvature of
+
+    kappa_peak = 5.7735 * w / L^2
+
+and with `L = v*T` the speed cancels, leaving `a_lat = 5.7735 * w / T^2`.
+
+### Where the shape comes from
+
+The lateral profile is forced, not chosen. Six boundary conditions — position,
+lateral rate and lateral curvature, at each end — require six coefficients,
+which is a quintic. Its second derivative factors as
+
+    d'' ∝ u * (1 - u) * (1 - 2u)
+          ↑     ↑        ↑
+       wheel  wheel   the switch from turning one way
+      straight straight   to turning back, at halfway
+      at start  at end
+
+Each of the three physical requirements contributes one root. At the extremum,
+`u(1-u) = 1/6` and `(1-2u) = 1/sqrt(3)`, so the peak is `60 * 1/6 * 1/sqrt(3)`
+= `10/sqrt(3)` = 5.7735. The `sqrt(3)` enters because the peak sits at
+`u = (1 - 1/sqrt(3))/2`, about **21%** of the way through rather than at a
+quarter — the turn builds more gently than it unwinds.
+
+### The physical reading: compare it to the abrupt alternative
+
+Steering hard one way for the first half and hard the other way for the second —
+bang-bang — covers the same lane change with a peak of only
+
+    kappa_peak = 4 * w / L^2
+
+because it uses the maximum turn for the *whole* manoeuvre. A smooth profile
+cannot: it must start and end with the wheel straight, so it gives up both ends
+and has to climb higher in the middle to cover the same ground.
+
+| | abrupt | smooth | cost of smoothness |
+|---|---|---|---|
+| peak demand, same duration | 4.00 | **5.77** | **+44%** |
+| duration at the same limit (3.92 m/s², 3.5 m lane) | 1.89 s | **2.27 s** | **+20%** |
+
+That is where `T_min = 2.27 s` comes from, and why it is not a statement about
+what the car can do. The car could manage the lane change in 1.89 s if the
+steering could snap between its limits instantly — which it cannot, and which is
+exactly the dynamics the point-mass planner leaves out.
+
+**For the report and the presentation**, quote the comparison, not the constant:
+a smooth lane change needs 44% more cornering than an abrupt one, or 20% more
+time. Put `10/sqrt(3)` in a footnote.
+
+---
+
 ## What this audit concludes
 
 **The vehicle is well grounded.** Almost every parameter is from the lecture,
