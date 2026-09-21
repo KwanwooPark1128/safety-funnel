@@ -1,61 +1,122 @@
-# Scenario splits. Design doc v2.1 Section 1.1.
+# Scenario splits and traffic modes. Design doc v5.1.
 #
-# This file is the contract: seeds and stratification are fixed HERE, before any
-# results exist, so "what we tuned on" and "what we report" can never blur.
-# Changing a seed range or a stratum after held-out has been run means saying so
-# in the report and regenerating seeds.
+# This file is the contract: seeds, strata and traffic semantics are fixed HERE,
+# before any results exist, so "what we tuned on" and "what we report" can never
+# blur. Changing a seed range or a mode after held-out has been run means saying
+# so in the report and regenerating seeds.
 #
-# Generator not implemented yet -- week 9 (design doc Section 4). The split
-# definition is frozen now because Q4 has to be fixed before results.
+# Generator not implemented yet -- week 5. The definitions are frozen now because
+# Q4 has to be fixed before results.
 
-version: 1
+version: 2
 
-# Stratification boundary. NOT a literal: read it from
-# src/model/params.py :: VehicleParams.v_crossover, which solves
-#     kappa_max * v^2 == 0.5 * mu * g
-# and currently gives 4.16 m/s for delta_max = 0.55 rad, mu = 0.8.
-#
-# Below this speed the curvature limit is the active funnel constraint; above it
-# the friction/validity bound binds. Uniform sampling over 2-25 m/s would put
-# only ~8% of scenarios in the regime that exercises the core constraint at all,
-# which is why the strata below are mandatory rather than advisory.
-stratify:
-  by: initial_speed
-  boundary_from: params.v_crossover
-  low_speed_fraction: 0.25
+scenario: lane_drop_merge
 
+# --- geometry -------------------------------------------------------------- #
+# STRAIGHT. v5.0 specified a 150 m bend through the merge to make the lateral
+# bound bite; that was wrong twice (0.33 g is not highway geometry, and the
+# lateral demand here comes from the lane change, not the road). Worse, the bend
+# ended where the lane did, so some states had no feasible candidate at all.
+# Curvature is opt-in via MergeRoad(segments=...) with R >= 400 m.
+road:
+  length_m: 400.0
+  shape: straight
+  lanes:
+    through: 3
+    width_m: 3.5
+  drop_at_m: 260.0          # the dropping lane ends here -- the hard deadline
+
+# --- traffic ---------------------------------------------------------------- #
+# Mainline vehicles occupy ALL THREE through lanes, not just the one the ego
+# merges into. That is what makes longitudinal-only IDM an honest model rather
+# than a limitation: a lane-1 vehicle cannot courtesy-shift left when lane 2 is
+# occupied, so the absence of MOBIL is a property of the situation, not a gap in
+# the model. Lane-2 density is a parameter, so "could have moved over" and
+# "could not" are both reachable.
+traffic:
+  model: idm                # parameters fitted from exiD, see config/idm_params.yaml
+  lane_change: false        # no MOBIL -- see note above; week 13 stretch
+  occupy_lanes: [0, 1, 2]
+  lane2_density: {min: 0.3, max: 0.9}
+
+  # TWO MODES. The second research question is whether the C-vs-D ranking
+  # changes when traffic responds to the ego, so both modes must differ ONLY in
+  # that respect.
+  modes:
+    reactive:
+      ego_visible_to_traffic: true
+      note: >
+        Mainline vehicles treat the ego as a leader once it commits, so they
+        slow, open a gap, or refuse to.
+
+    non_reactive:
+      ego_visible_to_traffic: false
+      note: >
+        The ego is INVISIBLE to the traffic model. Mainline vehicles still
+        follow each other under IDM; they simply never see the ego.
+
+        This replaces v5.0's plan to pre-record a log by running arm B in
+        reactive mode. That log would have carried B's fingerprint -- the gaps
+        in it were opened for B -- so B would have been tested in a world its
+        own driving had shaped. Removing the recording step removes the bias
+        entirely: no arm generates this traffic because no arm is present while
+        it is generated.
+
+        It is equivalent to true log replay. If the ego is invisible to every
+        vehicle, traffic evolves exactly as it would with no ego at all, which
+        is what the recording would have contained. We compute it instead of
+        storing it.
+
+        Consequence to handle in eval: traffic can drive into the ego here,
+        because it cannot see it. Those collisions are logged but are NOT ego
+        at-fault, and the primary safety metric counts ego-at-fault only.
+
+  # Same seed -> same scene at t = 0 in BOTH modes. The worlds diverge only
+  # because traffic responds in one of them. This is what makes the paired
+  # comparison across modes meaningful.
+  seed_shared_across_modes: true
+
+# --- randomisation ---------------------------------------------------------- #
+# Entry speed, remaining distance and traffic must be drawn TOGETHER, not
+# independently: tools/envelope_probe.py found states where no candidate is
+# feasible because a fast entry was sampled with little lane left. A scenario
+# that cannot be solved by any planner scores nothing and only inflates the
+# fallback rate.
 randomise:
-  initial_speed: {min: 2.0, max: 25.0, units: m/s}
-  road_curvature: {min: 0.0, max: 0.05, units: 1/m}
-  obstacle_offset: {min: -3.5, max: 3.5, units: m}
-  obstacle_width: {min: 0.8, max: 2.5, units: m}
-  required_clearance: {min: 0.5, max: 2.0, units: m}
+  ego_initial_speed: {min: 8.0, max: 20.0, units: m/s}
+  mainline_speed: {min: 14.0, max: 24.0, units: m/s}
+  mainline_count: {min: 4, max: 8}
+  lane_remaining_at_start: {min: 120.0, max: 260.0, units: m}
+  gap_distribution: fitted_from_exid       # see config/idm_params.yaml
+  idm_params_per_vehicle: sampled_from_fitted_distribution
   mu: {nominal: 0.8}
 
+feasibility_coupling:
+  rule: >
+    Reject a sampled scenario unless a reference planner can complete the merge
+    from the initial state. Records the rejection rate so the sampler's bias is
+    visible.
+
+# --- splits ----------------------------------------------------------------- #
 splits:
   design:
-    n: 200
-    seeds: [0, 199]
-    min_low_speed: 50
+    n: 250
+    seeds: [0, 249]
     purpose: >
-      Funnel parameters, cost weights, horizon. Every tuning run happens here and
-      nowhere else. Selection rule is fixed before looking at results: among
-      settings with zero collisions, take the one with the lowest p99 latency.
+      Cost weights, candidate grid, margin quantile. Every tuning run happens
+      here and nowhere else. The selection rule is fixed before looking at
+      results.
 
   held_out:
     n: 300
     seeds: [1000, 1299]
-    min_low_speed: 75
     purpose: >
       Run ONCE, after config/frozen_v1.yaml is committed and tagged. These are
-      the reported numbers. S1-S7 are judged on this split.
+      the reported numbers. S1-S8 are judged on this split.
 
-  stress:
-    n: 100
-    seeds: [2000, 2099]
-    min_low_speed: 25
+  funnel_holdout:
+    n: 60
+    seeds: [7000, 7059]
     purpose: >
-      Observe how the assumptions fail, not to score. Descope rung 3.
-    overrides:
-      mu: 0.4
-      sensor_delay_multiplier: 2.0
+      Open-loop trajectories held out of the tracking-error fit, used to test
+      whether the measured margin is actually a bound (S5). Not closed loop.
