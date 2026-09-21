@@ -33,6 +33,13 @@ Traffic lives in src/traffic/, not here. The reactive / non-reactive switch is a
 property of the traffic model (whether the ego is visible to it), not of the
 loop -- see scenarios/manifest.yaml.
 
+CARRY THE LATERAL STATE BACK, not just the position. The planner builds a
+quintic that starts with zero lateral slope, so replanning from d alone restarts
+the S-curve every cycle: the ego executes only the flat opening of one, drifts
+sideways at a fraction of the intended rate, and can run the lane out while
+every individual plan was valid. The loop must return d, its slope and its
+second derivative. tests/test_search.py pins this.
+
 Planned contents:
     plant.py     week 3   dynamic bicycle at 200 Hz + 80 ms steering lag +
                           measurement noise + tyre saturation. Wraps
