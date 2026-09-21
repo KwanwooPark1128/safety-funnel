@@ -1,32 +1,46 @@
-"""Closed loop, plant and batch runner. Design doc v2.1 Sections 1.4a, 2.1, 2.2.
+"""Closed loop, plant, and batch runner.
 
-    planner (10 Hz) -> LATENCY -> tracker (>=50 Hz) -> plant (200 Hz) -> planner
+Design doc v5.2 Sections 3.2c and 3.2f. Week 3-4, modules 6 and 7.
 
-The latency stage is not plumbing; it is where the hypothesis lives. eps_lat only
-exists in the closed loop, and v1.0 logged solve times without ever applying
-them -- which would have made the whole experiment an offline benchmark. The plan
-is applied d_k ticks late, with
+    predict (10 Hz) -> plan (10 Hz) -> LATENCY -> track (50 Hz) -> plant (200 Hz)
+         ^                                                              |
+         +--------------- new state, every 0.1 s ----------------------+
 
-    d_k = ceil((t_assemble + t_solve) / dt_plan)
+The latency stage is not plumbing; it is where part of the hypothesis lives.
+An arm that plans slowly acts on older information, and that only shows up in
+closed loop. v1.0 logged solve times without ever applying them, which would
+have made the whole thing an offline benchmark. The plan is applied d_k ticks
+late,
 
-QUANTISED, not raw wall-clock: S6 requires the same result on another machine,
-and wall-clock timing cannot give that. Raw timings are still logged and reported
-separately. Deadline-miss policy is declared in advance (hold the previous plan;
-switch to a deceleration profile if less than 1 s of horizon remains).
+    d_k = ceil(t_plan / dt_plan)
 
-The plant is a dynamic bicycle -- one rung above the most detailed planner model,
-so BOTH arms face model error. A baseline whose planning model equals the plant
-sits an exam it wrote itself (Section 2.2).
+QUANTISED, not raw wall-clock: S7 requires the same result on another machine,
+and wall-clock cannot give that. Raw timings are still logged and reported
+separately, and p99 -- not the mean -- is the reported figure, because real time
+is decided by the tail.
+
+Deadline-miss policy is declared in advance: hold the previous plan; switch to
+the fallback deceleration if less than 1 s of horizon remains.
+
+The plant is the dynamic bicycle -- one rung above the most detailed PLANNING
+model (D's kinematic bicycle), so every arm faces model error, including D. A
+baseline whose planning model equals the plant would be sitting an exam it wrote
+itself. Operating speed stays in 8-24 m/s, so the low-speed regime where the
+linear tyre model stops being valid is never entered; a run that drops below
+5 m/s is logged and voided rather than silently trusted.
+
+Traffic lives in src/traffic/, not here. The reactive / non-reactive switch is a
+property of the traffic model (whether the ego is visible to it), not of the
+loop -- see scenarios/manifest.yaml.
 
 Planned contents:
-    plant.py     week 1-2  dynamic bicycle at 200 Hz + 80 ms steering lag +
-                           measurement noise + tyre saturation
-    latency.py   week 3    the quantised delay stage and the miss policy
-    loop.py      week 3    the closed loop itself
-    logging.py   week 3    per-frame CSV; t_assemble and t_solve SEPARATE, plus
-                           config hash and git hash on every row
-    batch.py     week 1-2  parallel scenario runner. Built early on purpose:
-                           held-out 300 x 5 arms plus the sweeps is thousands of
-                           runs, and bolting parallelism on at week 9 is how that
-                           week gets lost.
+    plant.py     week 3   dynamic bicycle at 200 Hz + 80 ms steering lag +
+                          measurement noise + tyre saturation. Wraps
+                          src/model/dynamic_bicycle.py; the model already exists
+    loop.py      week 3   the closed loop itself, and the latency stage
+    logging.py   week 4   per-frame CSV, plus config hash and git hash per row
+    batch.py     week 4   parallel scenario runner. Built early on purpose:
+                          held-out 300 x 8 configurations is thousands of runs,
+                          and bolting parallelism on at week 12 is how that week
+                          gets lost.
 """

@@ -1,26 +1,31 @@
-"""Trajectory tracker. Design doc v2.1 Sections 1.2e, 2.1.
+"""Trajectory tracker -- turns a chosen plan into steering and acceleration.
 
-Shared by every comparison arm. If the arms used different trackers the
-experiment would compare trackers, not planners.
+Design doc v5.2 Section 3.2e. Week 3, module 5 of the closed loop.
 
-Two decisions are still open and both are recorded in config/frozen_v1.yaml:
+SHARED BY EVERY ARM. A, B, C and D differ only in how they plan; they hand the
+same kind of trajectory to the same tracker. If the arms used different trackers
+the experiment would be comparing trackers, not planners.
 
-  * LQR or Stanley. The linear single-track error model is singular as V -> 0
-    (tests/test_eigenvalues.py pins that down), so whichever is chosen needs a
-    declared low-speed policy below ~5 m/s -- and Section 2.4 makes low speed the
-    most important regime in the project.
+Stanley (lateral) + PI (longitudinal), confirmed.
+v2.1 left "LQR or Stanley" open. Stanley wins on defensibility, not on
+performance: LQR's Q and R are a design choice, not a property of the car, and
+the worst-case rate they imply moves 3.7x across reasonable weightings
+(tools/tracker_rate_sweep.py). Every number derived from them would have needed
+that caveat attached. Stanley has a sign convention and a gain, both of which we
+can state and test. The LQR eigenvalue reproduction stays as a lecture study-task
+test (tests/test_eigenvalues.py), not as the tracker.
 
-  * 50 Hz or 100 Hz. Measured, the worst-case demand over v in [2, 25] is
-    41.7 Hz at V = 10 under the lecture's own Q = diag(1,0,1,0), R = 1. 50 Hz
-    leaves 1.20x, which is thin once the injected solve latency and the 80 ms
-    steering lag are in the loop; 100 Hz leaves 2.4x but makes the plant ratio
-    only 2:1. See tools/tracker_rate_sweep.py.
+50 Hz, inside the lecture's stated band for trajectory tracking (50-100 Hz), and
+confirmed by a measured rate sweep rather than asserted.
 
-Whatever is chosen, Q and R go in the report with it: the worst-case rate they
-imply moves 3.7x across reasonable weightings, so a rate derived from tau_slow
-and presented as a property of the vehicle is not defensible.
+The tracker is also what MAKES the measured margin in src/funnel/: the deviation
+we fit is the deviation this tracker leaves when the plant follows a plan. A
+different tracker would produce a different margin, so the tracker is frozen
+before the margin is characterised, and both arms use it.
 
 Planned contents:
-    lqr.py       week 3   gain-scheduled on speed, from src/model/lateral.py
-    stanley.py   week 3   geometric alternative
+    stanley.py   week 3   lateral: steer toward the path with an explicit sign
+                          convention, plus the speed-dependent softening term
+    speed.py     week 3   longitudinal: PI on the speed profile, with the
+                          acceleration limits from src/model/params.py
 """

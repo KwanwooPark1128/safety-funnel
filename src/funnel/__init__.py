@@ -1,37 +1,56 @@
-"""Safety funnel -- the contribution. Design doc v2.1 Sections 0.2, 1.2c, 2.3.
+"""Measured tracking-error margin -- the contribution.
 
-The funnel is the validity envelope of the dynamics the planner left out, written
-as constraints on the planner it left them out of. Concretely: the kinematic
-bicycle is only a consistent model while |a_lat| <= 0.5*mu*g (Polack 2017), and
-that is exactly the bound we impose on the point mass.
+Design doc v5.2 Section 2. Weeks 6-7.
 
-Seven constraints, all linear once the reference speed profile v_bar and heading
-psi_bar are held fixed -- which is what makes each SCP subproblem a QP:
+NAMING. In the control literature a "funnel" is an invariant set with a proof
+attached. What we build is an empirical quantile bound with no guarantee, so
+every document and the presentation say MEASURED TRACKING-ERROR MARGIN. This
+directory keeps the short name because it is a path, not a claim.
 
-    curvature        |a_lat| <= kappa_max * v_bar_k^2
-    lateral accel    |a_lat| <= 0.5 * mu * g
-    friction circle  ax^2 + ay^2 <= (mu g)^2      -> 16-gon inner approximation
-    nonholonomic     v_k . n_hat(psi_bar_k) = 0
-    steering rate    |kappa_{k+1} - kappa_k| <= kappa_dot_max * dt
-    speed trust reg  |v_k - v_bar_k| <= Delta
-    low-speed head   |psi_{k+1} - psi_k| <= kappa_max * v_bar_k * dt
+WHAT IT IS. The point-mass planner proposes trajectories it has no way of
+knowing the car cannot follow exactly. We do not argue about how far off it
+will be -- we measure it. The plant (dynamic bicycle, 80 ms steering lag, tyre
+saturation) tracks a library of plans, we record the deviation, fit a bound at a
+pre-declared quantile, and inflate the ego footprint by that bound when judging
+whether a gap is acceptable.
 
-The last four are v2.1 additions. Without the steering-rate limit the plant's
-80 ms steering lag cannot follow the plan and S3 (funnel departure <= 5%) fails;
-without the trust region the funnel guarantees nothing between SCP iterations.
+    r(t) = bound on deviation from the plan,  r = f(v, a_y_peak, a_y_rate, a_x)
 
-Fixing v_bar is what removes the nonconvexity, and re-reading it from the
-solution is what makes this SCP. Note that SCP and the baseline's SQP are the
-same algorithm with the nonlinearity in different places -- so the honest claim
-is about the tail of the latency distribution, not a raw speed multiple
-(design doc 2.3).
+fitted SEPARATELY for the lateral and longitudinal components. The longitudinal
+one is expected to dominate: lateral deviation on a smooth lane change is
+centimetres, while speed-tracking error under delay integrates to metres over a
+4 s horizon -- and gap decisions live at the metre scale. If that expectation is
+wrong the experiment may have no signal, so the magnitudes get measured as soon
+as modules 5-6 land (week 4), not at week 7.
+
+A gentle plan therefore earns a small margin and an aggressive lane change earns
+a large one. That is the whole idea: the dynamics the point mass discarded come
+back as a situation-dependent margin rather than as extra states.
+
+NOT AN OPTIMISER CONSTRAINT SET. Earlier designs (v2.1, v3.0) built the funnel as
+seven linear rows assembled into a QP and solved with SCP -- trust regions,
+virtual control, a ratio test. That whole approach was abandoned: it was beyond
+what this team can implement well, and a badly converging baseline makes the
+comparison meaningless. If you are looking for scp.py, it is not coming.
+
+DISTINCT FROM src/planner/envelope.py. The envelope asks whether the car CAN do
+a manoeuvre at all (steering stop, tyre limits, road edges) and rejects
+candidates. The margin asks how far off the plan the car ENDS UP, and inflates
+the footprint instead. Arm A turns the margin off; it does not turn the envelope
+off, because a planner with no envelope is not a baseline, it is a bug.
+
+BOTH SIDES GET ONE. The kinematic bicycle NLP (arm D) is not identical to the
+plant either, so its margin is measured by exactly the same procedure. The
+DIFFERENCE between the two maps is itself a result -- the model-error term of the
+comparison, in metres.
 
 Planned contents:
-    constraints.py   week 5   build the rows above for a given v_bar, psi_bar
-    scp.py           week 6   the outer loop. Port trust-region management,
-                              virtual control and the ratio test from
-                              projects/scp-demo rather than rewriting them.
-    departure.py     week 8   measure and CLASSIFY funnel departure by cause
-                              (trust-region breach / steering rate / polygon
-                              approximation), so a failed S3 says why.
+    library.py       week 6   generate the plan library: v x lateral offset x
+                              transition time x longitudinal acceleration
+    characterise.py  week 6   open-loop tracking of the library, collect deviation
+    fit.py           week 7   quantile fit + monotone envelope -> funnel_map.yaml,
+                              frozen before any closed-loop result is looked at
+    apply.py         week 7   inflate the ego footprint during gap checking
+    validate.py      week 7   S5: exceedance rate on 60 held-out trajectories,
+                              which must stay at or below 5%
 """
