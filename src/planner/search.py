@@ -1,33 +1,8 @@
-"""Candidate search -- generate, filter, score, choose, or fall back.
+"""Candidate search: generate -> envelope filter -> cost -> argmin, else fallback.
 
-Design doc v6.0 Section 3.2. Week 3, module 4 of the closed loop.
-
-This is the whole cheap planner:
-
-    generate  ->  envelope filter  ->  cost  ->  argmin
-                        |
-                        +-- nothing survived --> fallback
-
-No solver, no iteration, no convergence to diagnose. That is the point of the
-cheap side of the comparison, and it is why arm A (margin off) can run the same
-code path: only the margin is switched off, never the envelope, because a
-planner with no envelope is not a baseline.
-
-THE FALLBACK IS DECLARED IN ADVANCE, not invented when it first fires. Holding
-the current lateral position and decelerating is a statement that we would
-rather arrive late than commit to a trajectory the car cannot execute. Its rate
-is a pre-declared outcome (S4: fallback <= 3%), so it must be measured, not
-tuned away: a fallback that never fires usually means the envelope is too loose,
-not that the planner is good.
-
-Every call returns diagnostics whether or not anything went wrong. The rejection
-histogram and the cost breakdown of the chosen plan are what let the report say
-which constraint did the work and what the planner was trading off, rather than
-inferring it from the outcome.
-
-CEM slots in at `method="cem"` in week 7. `method="grid"` is what runs now, and
-CEM with one iteration reproduces it exactly, so the comparison is at equal
-budget by construction.
+No solver and no iteration. The fallback holds the current lateral position and
+sheds speed; its rate is a reported diagnostic, so it is measured rather than
+tuned away. Diagnostics are returned on every call.
 """
 from __future__ import annotations
 
@@ -58,7 +33,7 @@ class Diagnostics:
     method: str
     # Deterministic compute proxy: candidates actually sampled and checked.
     # Wall-clock is logged separately by the loop; this is what stays identical
-    # on another machine, which S7 needs.
+    # on another machine, which the reproducibility criterion needs.
     work_units: int
 
     def as_row(self) -> dict:
@@ -73,12 +48,7 @@ class Diagnostics:
 
 @dataclass(frozen=True)
 class Plan:
-    """The chosen trajectory and how it was chosen.
-
-    `trajectory` is never None: when nothing survives, it is the fallback
-    profile, so the tracker downstream always has something to follow and never
-    needs a special case.
-    """
+    """The chosen trajectory and how it was chosen. `trajectory` is never None."""
 
     trajectory: Sampled
     diagnostics: Diagnostics = field(repr=False)
@@ -90,13 +60,7 @@ class Plan:
 
 def fallback_plan(road: MergeRoad, s0: float, d0: float, v0: float, acc0: float,
                   horizon: float, dt: float) -> Sampled:
-    """Hold the current lateral position and shed speed.
-
-    Not "keep the previous plan": if no candidate is drivable then the previous
-    plan is stale too, and continuing it is a guess. Decelerating buys time and
-    shrinks every limit that is proportional to v^2, which is the fastest way to
-    make some candidate feasible on the next cycle.
-    """
+    """Hold the current lateral position and shed speed."""
     here = min(road.lanes, key=lambda lane: abs(lane.d_center - d0))
     v_end = max(0.0, v0 + FALLBACK_DECEL * horizon)
 

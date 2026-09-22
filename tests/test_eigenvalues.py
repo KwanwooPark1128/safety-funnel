@@ -1,13 +1,14 @@
 """Unit test #3 -- A(V) eigenvalues and the Euler/RK4 speed threshold.
 
-Week 1-2 gate (design doc v2.0 Section 4).
+Week 1-2 gate (design doc v6.0; DESIGN_NOTES.md).
 
-The substantive claim this test defends is Section 1.2e of the revised design
-doc: the v1.0 tracker-rate justification used the closed-loop eigenvalues at
-V = 15 m/s only, but every 1/V term in A(V) diverges as V -> 0, so the *required*
-rate rises at low speed -- precisely in the regime Section 2.4 calls the project's
-most valuable result. `test_required_rate_rises_at_low_speed` is that argument,
-in executable form.
+Two speed dependences that the v1.0 rate justification conflated, both pinned
+here. The CLOSED-loop dominant mode does NOT get harder at low speed: it peaks
+near V = 8-10 m/s (`test_worst_case_rate_is_not_at_the_quoted_speed`) and moves
+3x with the LQR weights (`test_tau_slow_is_a_design_choice_not_a_physical_constant`).
+The 1/V divergence lives in the OPEN-loop fastest mode instead
+(`test_plant_stiffness_rises_at_low_speed`), where it constrains the plant
+integrator step, not the tracker rate.
 
 The lecture's own reported closed-loop poles (-9.92 +/- 5.07i, -4.09 +/- 5.63i)
 depend on its Q, R and cornering stiffnesses. Those are not recoverable by
@@ -37,7 +38,7 @@ from src.model.lateral import (
     tau_slow_sweep,
 )
 
-# Rates the project commits to (design doc v2.0 Section 1.2e).
+# Rates the project commits to (DESIGN_NOTES.md).
 TRACKER_HZ = 50.0
 PLANT_HZ = 200.0
 ENVELOPE = np.array([2.0, 3.0, 5.0, 8.0, 10.0, 15.0, 20.0, 25.0])
@@ -87,7 +88,7 @@ def test_model_is_undefined_at_rest():
 
 
 # --------------------------------------------------------------------------- #
-# The revised tracker-rate argument (design doc Section 1.2e)
+# The revised tracker-rate argument (DESIGN_NOTES.md section 10)
 # --------------------------------------------------------------------------- #
 def test_closed_loop_is_stable_across_the_envelope():
     for V in (2.0, 5.0, 10.0, 15.0, 25.0):
@@ -116,7 +117,7 @@ def test_worst_case_rate_is_not_at_the_quoted_speed():
 
 
 def test_tau_slow_is_a_design_choice_not_a_physical_constant():
-    """The honesty check behind Section 1.2e.
+    """The honesty check behind the tracker-rate argument.
 
     tau_slow of the CLOSED loop moves by a factor of ~3 with the LQR weights, so
     deriving a tracker rate from it and presenting the result as a property of

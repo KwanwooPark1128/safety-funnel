@@ -1,30 +1,15 @@
-"""Reference curve -- the road's longitudinal coordinate (design doc v5.0 Section 3.2a).
+"""Reference curve -- the road's longitudinal coordinate.
 
-Every lane on this road is an offset of ONE reference curve, so arc length `s` is
-shared across lanes and a lane change is a move in `d` at constant `s`. That is
-what lets us drop the Frenet frame machinery: there is no per-lane arc length to
-reconcile, and no curvature-dependent coordinate singularity to guard at runtime
--- only a geometry-time check that the road we built is wide enough and gentle
-enough for the offset to stay well defined.
+Every lane is an offset of this one curve, so a lane change is a move in `d` at
+constant `s`.
 
-Sign convention, fixed here and used everywhere downstream:
-
-    psi     tangent heading, atan2(dy, dx), unwrapped (no 2*pi jumps)
+    psi     tangent heading, unwrapped
     n(s)    left normal, (-sin psi, cos psi)
-    d       signed lateral offset along n  ->  POSITIVE IS LEFT
-    kappa   signed curvature, dpsi/ds      ->  POSITIVE TURNS LEFT
+    d       signed offset along n   ->  POSITIVE IS LEFT
+    kappa   signed curvature        ->  POSITIVE TURNS LEFT
 
-The offset point is p(s, d) = p_ref(s) + d * n(s), and the curvature seen by a
-vehicle driving that offset curve is
-
-    kappa_d = kappa / (1 - kappa * d)
-
-which is the "offset curve collapses at the centre of curvature" failure the
-lecture warns about (Lecture 2/3, the Frenet frame slide). We never let the road
-get near it: `check_offset_regular` is called at construction and refuses a
-geometry where 1 - kappa*d drops below a floor. For the merge road (R >= 150 m,
-|d| <= 7 m) the worst case is 1 - 7/150 = 0.953, so the guard is slack by design
--- it exists to catch a bad road spec, not to be tuned.
+    p(s, d) = p_ref(s) + d * n(s)
+    kappa_d = kappa / (1 - kappa*d)
 """
 from __future__ import annotations
 
@@ -39,13 +24,7 @@ OFFSET_REGULARITY_FLOOR = 0.7
 
 @dataclass(frozen=True)
 class Segment:
-    """One piece of road geometry.
-
-    length   arc length of the piece                          [m]
-    radius   None for a straight; otherwise the signed turn radius [m],
-             positive for a left turn, negative for a right turn.
-             |radius| is the centre-line radius, so kappa = 1 / radius.
-    """
+    """One piece of road: `length` [m] and `radius` [m] (None = straight, positive = left)."""
 
     length: float
     radius: float | None = None
@@ -62,13 +41,7 @@ class Segment:
 
 
 class ReferenceCurve:
-    """A piecewise straight/arc curve, sampled on a uniform arc-length grid.
-
-    The sample spacing `ds` is the only accuracy knob. Projection is exact onto
-    the sampled polyline, so the error against the true curve is the chord
-    sagitta ds^2 / (8 R): at ds = 0.25 m and R = 150 m that is 5e-5 m, three
-    orders below anything we measure.
-    """
+    """A piecewise straight/arc curve sampled on a uniform arc-length grid of spacing `ds`."""
 
     def __init__(
         self,
@@ -117,11 +90,7 @@ class ReferenceCurve:
         return float(np.max(np.abs(self.kappa)))
 
     def check_offset_regular(self, d_max: float) -> None:
-        """Refuse a road on which lanes out to +/- d_max are not well defined.
-
-        Called at road construction, not per planning cycle: the geometry is
-        fixed, so this is a build-time contract rather than a runtime guard.
-        """
+        """Refuse, at construction, a road on which lanes out to +/- d_max are not well defined."""
         worst = 1.0 - self.max_abs_kappa * abs(d_max)
         if worst < OFFSET_REGULARITY_FLOOR:
             raise ValueError(
@@ -133,12 +102,7 @@ class ReferenceCurve:
 
     # ------------------------------------------------------------------ #
     def pose_at(self, s):
-        """Reference pose at arc length s. Returns (x, y, psi, kappa), vectorised.
-
-        s outside [0, length] is clamped: the merge road is long enough that this
-        only happens when a vehicle has run off the end of the scenario, and the
-        caller decides what that means.
-        """
+        """Reference pose at arc length s, clamped to the road. Returns (x, y, psi, kappa)."""
         s = np.clip(np.asarray(s, dtype=float), 0.0, self.length)
         x = np.interp(s, self.s, self.x)
         y = np.interp(s, self.s, self.y)
@@ -160,13 +124,7 @@ class ReferenceCurve:
 
     # ------------------------------------------------------------------ #
     def project(self, x, y):
-        """Nearest point on the curve. Returns (s, d), vectorised over x, y.
-
-        Exact projection onto the sampled polyline: the nearest vertex is found
-        by brute force, then the point is projected onto the two adjacent
-        segments and the closer foot wins. Brute force is fine here -- the merge
-        road is ~1200 samples and we project a handful of vehicles per cycle.
-        """
+        """Nearest point on the sampled polyline. Returns (s, d), vectorised over x, y."""
         x = np.atleast_1d(np.asarray(x, dtype=float))
         y = np.atleast_1d(np.asarray(y, dtype=float))
 

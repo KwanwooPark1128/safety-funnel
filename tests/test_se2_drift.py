@@ -1,6 +1,6 @@
 """Unit test #2 -- SE(2) constant-twist drift, Euler vs the exact exponential map.
 
-Week 1-2 gate (design doc v2.0 Section 4).
+Week 1-2 gate (design doc v6.0; DESIGN_NOTES.md).
 
 Two layers:
   1. Properties that are provable from the geometry, checked unconditionally.

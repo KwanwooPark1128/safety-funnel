@@ -32,7 +32,7 @@ answer. The last column says what turns each one into evidence.
 | `tau_steer` | 0.08 s | REFERENCE | First-order steering actuator lag, in the usual 50–150 ms band | Cite; it sets the tracking error the margin measures, so it matters |
 | `width` | 1.8 m | REFERENCE | Passenger-car width | — |
 | `v_max_abs` | 30 m/s | **CHOSEN** | A guard, not a physical limit. Scenario speeds top out at 24 | Harmless: it never binds. Keep as a guard and say so |
-| `delta_rate_max` | 0.5 rad/s | **CHOSEN** | Derived from a steering-wheel rate of 400–600 °/s through a ~16:1 ratio, which lands at 0.44–0.65 rad/s. The midpoint is ours | Sweep it once; it currently rejects almost nothing |
+| `delta_rate_max` | 0.5 rad/s | **CHOSEN** | Derived from a steering-wheel rate of 400–600 °/s through a ~16:1 ratio, which lands at 0.44–0.65 rad/s. The midpoint is ours | Measured: it causes 14.7% of all rejections and is the *only* check that rejects at 8 m/s, where L = v·T is short and the curvature rate is highest. Not a spare constraint. Sweep it |
 | `v_eps` | 0.5 m/s | **CHOSEN** | Numerical floor inside 1/v terms | Never reached: operating range starts at 8 m/s |
 | `a_lat_max` | 3.92 m/s² | DERIVED | 0.5·μ·g. The 0.5μg *rule* is LECTURE ("A Practical Validity Envelope", after Polack et al. IEEE IV 2017); the μ in it is ours | — |
 | `kappa_max` | 0.227 1/m | DERIVED | tan(`delta_max`)/`L` | — |

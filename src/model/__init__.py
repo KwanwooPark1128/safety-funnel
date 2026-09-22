@@ -19,7 +19,7 @@ __all__ = [
 
 
 def build_all(params=REFERENCE_CAR):
-    """The three models of the experiment (design doc v2.0 Section 2.2)."""
+    """The three models of the experiment (DESIGN_NOTES.md section 2)."""
     return {
         "point_mass": PointMass(params),
         "kinematic_bicycle": KinematicBicycle(params),

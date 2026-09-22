@@ -1,6 +1,6 @@
 # FROZEN PARAMETERS -- NOT YET FROZEN.
 #
-# Design doc v2.1 Section 1.1, freeze protocol:
+# Design doc v6.0, freeze protocol:
 #   tune on the design split -> commit and TAG this file -> only then run held-out.
 #
 # Week 12 writes this file for real. It is committed empty now so the protocol is
@@ -14,29 +14,38 @@ frozen_at: null          # ISO date, filled at freeze
 frozen_commit: null      # the tag that marks the freeze
 tuned_on: design         # which split these came from; must stay `design`
 
-# --- funnel parameters (week 5-6) ---
+# --- measured tracking-error margin (week 6-7) ---
+# This block used to hold kappa_margin, friction_polygon_sides and
+# speed_trust_region. Those belonged to the abandoned SCP/QP funnel and are
+# gone with it -- see src/funnel/__init__.py. What replaces them is a chance
+# constraint: the bound is a quantile of a measured error distribution, and
+# epsilon (the exceedance we allow) is a swept axis, not a tuned number.
 funnel:
-  kappa_margin: null           # multiplier on kappa_max, <= 1
-  friction_polygon_sides: 16   # design doc 2.3, inner polygon approximation
-  lateral_margin: null         # [m]
-  speed_trust_region: null     # [m/s] |v_k - v_bar_k| <= this
-  kappa_rate_max: null         # [1/m/s] steering-rate limit on curvature
+  epsilon: null                # swept over 0.20 / 0.10 / 0.05 / 0.01
+  lateral_bound: null          # [m] fitted, src/funnel/fit.py
+  longitudinal_bound: null     # [m] fitted separately; expected to dominate
 
-# --- planner (week 3, 5-6) ---
+# --- planner (week 3) ---
+# Structure is defensible, the numbers are not: the weights are a tuning
+# outcome on the design split and config/constants.md records them as CHOSEN.
+# Normalisation happens before weighting, so these read as relative importance
+# (src/planner/cost.py).
 planner:
   horizon_s: 4.0
   rate_hz: 10.0
-  scp_max_iter: null
-  scp_tol: null
-  weights: {tracking: null, effort: null, jerk: null}
+  method: grid                 # cem lands week 7; one iteration reproduces grid
+  weights: {merge: 4.0, speed: 1.0, comfort: 1.0, time: 0.5}
 
 # --- tracker (week 3) ---
-# Q and R are a DESIGN CHOICE, not a property of the car: the worst-case rate
-# they imply moves 3.7x across reasonable weightings (design doc 1.2e). They are
-# recorded here so the rate justification can be reproduced.
+# DECIDED: Stanley + PI, 50 Hz (src/tracker/__init__.py). Stanley won on
+# defensibility -- LQR's Q and R are a design choice, not a property of the car,
+# and the worst-case rate they imply moves 3.7x across reasonable weightings
+# (tools/tracker_rate_sweep.py). Q and R stay recorded below because the lecture
+# eigenvalue reproduction in tests/test_eigenvalues.py is stated for them; they
+# no longer configure the tracker.
 tracker:
-  kind: null                   # lqr | stanley -- decision outstanding
-  rate_hz: null                # 50 or 100 -- decision outstanding, see 1.2e
+  kind: stanley_pi
+  rate_hz: 50.0
   low_speed_switch_mps: 5.0
   Q: [[1.0, 0.0, 0.0, 0.0],
       [0.0, 0.0, 0.0, 0.0],
@@ -54,8 +63,8 @@ plant:
   measurement_noise: null
 
 # --- latency injection (week 3) ---
-# Quantised, not wall-clock: S6 demands the same result on another machine, and
-# raw wall-clock timing cannot deliver that (design doc 1.4a).
+# Quantised, not wall-clock: reproducibility demands the same result on another
+# machine, and raw wall-clock timing cannot deliver that.
 latency:
   mode: quantised
   deadline_miss_policy: hold_previous_then_decelerate

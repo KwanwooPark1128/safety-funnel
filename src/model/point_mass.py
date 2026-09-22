@@ -1,15 +1,9 @@
-"""Point mass -- the planning model (design doc v2.0 Section 1.2a).
+"""Point mass -- planning model of arms A, B and C.
 
-    x = (px, py, vx, vy)     u = (ax, ay)
+    x = (px, py, vx, vy) [m, m/s]        u = (ax, ay) [m/s^2]
 
-A double integrator. No nonlinearity anywhere, which is the real source of the
-speed advantage: the dynamics constraint matrix is *constant* across SCP
-iterations, so factorisation and warm starts stay cheap (Section 2.3).
-
-What it cannot represent, and what the safety funnel has to put back:
-  - the vehicle cannot slide sideways (nonholonomic constraint)
-  - the vehicle cannot turn tighter than its steering stop
-  - braking and cornering share one friction budget
+A double integrator, linear everywhere. The physics it lacks is restored by
+src/planner/envelope.py as constraints and by src/funnel/ as a margin.
 """
 from __future__ import annotations
 
@@ -35,13 +29,7 @@ class PointMass(VehicleModel):
         return A, B
 
     def discrete_matrices(self, h: float, scheme: str = "rk4"):
-        """Exact discrete (Ad, Bd) for the double integrator at step h.
-
-        For a linear system every scheme in INTEGRATOR_ORDERS is exact up to its
-        order; RK4 reproduces the exact matrices to machine precision here
-        because the dynamics are nilpotent. Derived numerically from the shared
-        discretiser so it stays tied to the one graph.
-        """
+        """Exact discrete (Ad, Bd) at step h, read column-wise out of the shared discretiser."""
         F = self.discretiser(scheme)
         Ad = np.zeros((self.nx, self.nx))
         for i in range(self.nx):

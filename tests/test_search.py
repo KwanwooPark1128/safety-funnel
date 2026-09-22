@@ -6,7 +6,7 @@ values; they pin the orderings the structure is supposed to produce, so tuning
 on the design split can move the numbers without silently reversing a
 preference.
 
-The fallback gets its own tests because its rate is a pass criterion (S4), and a
+The fallback gets its own tests because its rate is a reported pass criterion, and a
 fallback that quietly never fires would look like success.
 """
 from __future__ import annotations

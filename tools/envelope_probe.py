@@ -1,9 +1,10 @@
 """Which constraint actually does the rejecting, and where on the road.
 
-Design doc v5.0 Section 3.2b. The envelope has six checks; the docstring in
-src/planner/envelope.py predicts that the lateral-acceleration bound will do
-almost all the work and the friction circle almost none. This tool measures
-that instead of asserting it, and prints enough detail to argue with.
+Design doc v6.0 Section 3.2b. The envelope has six checks. This tool measures
+which of them actually rejects rather than asserting it, and prints enough
+detail to argue with. It has already overturned the prediction that used to
+stand in src/planner/envelope.py: the lateral-acceleration bound rejects
+nothing at all, and road bounds, friction and the steering rate do the work.
 
 It also exists to answer a question the unit tests cannot: is the SCENARIO
 solvable? A state where every candidate is rejected is not a planner bug -- it

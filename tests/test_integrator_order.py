@@ -1,6 +1,6 @@
 """Unit test #1 -- integrator convergence orders 1 / 2 / 2 / 4.
 
-Week 1-2 gate (design doc v2.0 Section 4).
+Week 1-2 gate (design doc v6.0; DESIGN_NOTES.md).
 
 The reference solution is analytic, not a fine-grid numerical one: a kinematic
 bicycle held at constant speed and constant steer IS an SE(2) constant twist

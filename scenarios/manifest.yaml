@@ -144,11 +144,11 @@ splits:
     seeds: [1000, 1299]
     purpose: >
       Run ONCE, after config/frozen_v1.yaml is committed and tagged. These are
-      the reported numbers. S1-S8 are judged on this split.
+      the reported numbers. Every pass criterion is judged on this split.
 
   funnel_holdout:
     n: 60
     seeds: [7000, 7059]
     purpose: >
       Open-loop trajectories held out of the tracking-error fit, used to test
-      whether the measured margin is actually a bound (S5). Not closed loop.
+      whether the measured margin is actually a bound. Not closed loop.

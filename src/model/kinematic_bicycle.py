@@ -1,15 +1,10 @@
-"""Kinematic bicycle -- the baseline planning model (design doc v2.0 Section 1.2b).
+"""Kinematic bicycle -- planning model of arm D.
 
-    x = (X, Y, psi, v)       u = (a, delta)
+    x = (X, Y, psi, v) [m, rad, m/s]     u = (a, delta) [m/s^2, rad]
     psi_dot = (v / L) * tan(delta)
 
-Rear-axle reference frame. The tan(delta) term is the only nonlinearity, and it
-is what turns the baseline into an SQP problem rather than a QP (Section 2.3).
-
-Validity (Polack et al., IEEE IV 2017): this model is consistent only while
-|a_lat| <= 0.5 * mu * g. That bound is not a safety margin we invented -- it is
-the validity envelope of the model, and it is exactly the constraint the funnel
-imposes on the point-mass planner (Section 0.2).
+Rear-axle frame. Valid only while |a_lat| <= 0.5*mu*g (Polack et al., IEEE IV
+2017), which src/planner/envelope.py enforces.
 """
 from __future__ import annotations
 

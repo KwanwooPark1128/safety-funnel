@@ -1,6 +1,6 @@
 """Road geometry -- the (s, d) chart every other module is written against.
 
-Week 3 (design doc v5.0 Section 3.2a). The planner, the tracker, the traffic
+Week 3 (design doc v6.0 Section 3.2a). The planner, the tracker, the traffic
 model and the evaluator all express positions as (s, d) on one shared reference
 curve, so an error here is an error everywhere and none of it would be visible
 in a closed-loop plot. Hence: exact properties, checked against closed forms.

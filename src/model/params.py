@@ -1,8 +1,7 @@
-"""Reference vehicle parameters.
+"""Reference vehicle parameters. Single source of truth.
 
-Single source of truth. Every model, planner, tracker and plant reads from here.
-Values marked LECTURE are taken from the course reference car; values marked
-ASSUMED are our own defaults and must be defended in the report.
+LECTURE = from the course reference car. ASSUMED = our own default. Full
+provenance for every value: config/constants.md.
 """
 from __future__ import annotations
 
@@ -19,13 +18,8 @@ class VehicleParams:
     L: float = 2.7           # wheelbase (lf + lr)             [m]
 
     # --- LECTURE (recovered): cornering stiffness, PER TYRE. ---
-    # Not printed in the slides. Recovered in tools/calibrate_lecture.py by
-    # fitting the open-loop eigenvalue table of "A Failure You Will Meet", then
-    # validated on data held out of that fit: with these values the LQR
-    # closed-loop poles at V = 15 with Q = diag(1,0,1,0), R = 1 come out as
-    # -9.92 +/- 5.07i, -4.09 +/- 5.63i (max error 0.004), and both amplification
-    # columns |R_Euler| / |R_RK4| of the stability table reproduce exactly.
-    # Axle stiffness is 2*C -- that convention is used throughout lateral.py.
+    # Not in the slides; recovered by tools/calibrate_lecture.py and validated on
+    # held-out lecture data. Axle stiffness is 2*C throughout lateral.py.
     Cf: float = 40_000.0     # front, per tyre                 [N/rad]
     Cr: float = 50_000.0     # rear, per tyre                  [N/rad]
 
@@ -41,11 +35,9 @@ class VehicleParams:
     width: float = 1.8       # vehicle width                   [m]
     v_max_abs: float = 30.0  # absolute speed cap              [m/s]
 
-    # Road-wheel steer RATE limit. A production rack turns the steering wheel at
-    # roughly 400-600 deg/s; through a ~16:1 ratio that is 0.44-0.65 rad/s at the
-    # road wheel. 0.5 rad/s sits in that band. This is the limit the 80 ms lag is
-    # the dynamic consequence of -- the plant models the lag, the planner is
-    # forbidden from demanding a rate the rack could not deliver in the first place.
+    # A production rack turns 400-600 deg/s at the wheel; through ~16:1 that is
+    # 0.44-0.65 rad/s at the road wheel. The plant models the 80 ms lag; the
+    # planner is forbidden from demanding a rate the rack could not deliver.
     delta_rate_max: float = 0.5  # max road-wheel steer rate   [rad/s]
 
     # --- Numerical guards ---
@@ -63,38 +55,17 @@ class VehicleParams:
 
     @property
     def a_lat_max(self) -> float:
-        """Conservative lateral-acceleration planning rule, 0.5*mu*g.
-
-        LECTURE, "A Practical Validity Envelope": the bound under which the
-        kinematic bicycle stays a usable model. The slides quote 4.4 m/s^2 at
-        mu = 0.9; we run mu = 0.8 (wet-inclusive), which gives 3.92. That
-        difference is deliberate and is stated in the report.
-
-        This is the single source of the number -- nothing downstream should
-        write 0.5 * mu * g again.
-        """
+        """Lateral-acceleration planning bound, 0.5*mu*g [m/s^2]. Do not rewrite it elsewhere."""
         return 0.5 * self.mu * self.g
 
     @property
     def kappa_rate_max(self) -> float:
-        """Curvature rate the steering rack can deliver, at the worst steer angle.
-
-        kappa = tan(delta) / L, so d(kappa)/dt = delta_dot * sec^2(delta) / L.
-        sec^2 >= 1, so evaluating at delta = 0 gives the SMALLEST available rate
-        and is therefore the conservative choice.
-        """
+        """Curvature rate the rack can deliver [1/(m*s)], at delta = 0 (the conservative end)."""
         return self.delta_rate_max / self.L
 
     @property
     def v_crossover(self) -> float:
-        """Speed at which the curvature limit and the 0.5*mu*g lateral limit swap.
-
-        kappa_max * v^2 == 0.5 * mu * g
-
-        Below this speed the curvature constraint is the active one; above it the
-        friction/validity bound binds. Design doc v2.0 Section 2.4 uses this number
-        to justify stratified scenario sampling.
-        """
+        """Speed where the curvature limit and the 0.5*mu*g bound swap [m/s]."""
         import math
         return math.sqrt(0.5 * self.mu * self.g / self.kappa_max)
 

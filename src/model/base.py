@@ -1,13 +1,7 @@
 """One model, one expression graph.
 
-Lecture 2/3: "Write the model once and let MPC, Jacobians and simulation share it.
-Two implementations of the same model are two models."
-
-Every concrete model builds its continuous-time dynamics as a single CasADi
-expression. Everything else in the repo -- the analytic Jacobians used by the
-RTI-SQP baseline, the discretisers used by the planners, the integrator used by
-the 200 Hz plant -- is *derived* from that one expression. There is no second
-hand-written copy anywhere.
+`_dynamics` is the only hand-written copy; the Jacobians, the discretisers and
+the simulator are all derived from it.
 """
 from __future__ import annotations
 
@@ -71,10 +65,7 @@ class VehicleModel:
 
     # ------------------------------------------------------------------ #
     def discretiser(self, scheme: str = "rk4") -> ca.Function:
-        """Return x_{k+1} = F(x_k, u_k, h) for the requested scheme.
-
-        Built from `self.f`, so it cannot drift away from the continuous model.
-        """
+        """Return x_{k+1} = F(x_k, u_k, h) for the requested scheme. Built from self.f."""
         scheme = scheme.lower()
         if scheme in self._disc_cache:
             return self._disc_cache[scheme]

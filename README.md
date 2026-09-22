@@ -7,7 +7,7 @@ point-mass planner and you get closed-loop safety comparable to a heavy
 kinematic-bicycle planner, at a much lower latency — and the interesting part is
 *where that trade stops paying*.
 
-The design document (v2.1) carries the four answers, the pass criteria and the
+The design document (v6.0) carries the four answers, the pass criteria and the
 16-week plan. This README covers only how to run the code.
 
 ## Environment
@@ -40,7 +40,8 @@ study task is the test suite"*):
 | 3 | `tests/test_eigenvalues.py` | `A(V)` structure, the 1/V scaling, closed- and open-loop time constants, Euler/RK4 stability limits |
 | 4 | `tests/test_jacobian.py` | Analytic Jacobians vs a 4th-order five-point stencil, to < 1e-10, for all three models |
 
-Current state: **35 passed, 0 skipped.**
+Current state: **118 passed, 0 skipped** for the whole suite; the four gate
+files above account for 39 of them.
 
 ### Recovered lecture parameters
 
@@ -65,49 +66,63 @@ rates.
 ## Layout
 
 ```
-config/    lecture_targets.yaml   numbers to reproduce from the course material
-src/model/ one CasADi expression graph per model; Jacobians, discretisers and
-           the simulator are all *derived* from it, never re-implemented
-tools/     tracker_rate_sweep.py  the tau(V) curves behind the rate choice
-tests/     the week 1-2 gate
+DESIGN_NOTES.md  why the code looks the way it does, and what was rejected
+
+config/    lecture_targets.yaml  numbers to reproduce from the course material
+           constants.md          where every constant came from
+           frozen_v1.yaml        the freeze record; not frozen yet
+scenarios/ manifest.yaml         splits, seeds and traffic modes, fixed early
+
+src/model/    one CasADi expression graph per model; Jacobians, discretisers
+              and the simulator are all *derived* from it, never re-implemented
+src/road/     reference curve + the lane-drop carriageway
+src/planner/  candidates (quintic path x quartic speed), the six-check
+              envelope, the cost, and grid search with a declared fallback
+src/funnel/   the measured tracking-error margin           -- week 6-7
+src/tracker/  Stanley + PI                                 -- week 3
+src/sim/      plant, closed loop, latency, batch runner     -- week 3-4
+src/traffic/  IDM + anticipatory yielding                   -- week 5
+src/predict/  mainline prediction under perturbed params    -- week 6
+src/eval/     RSS, outcomes, interaction metrics, stats     -- week 9-12
+
+tools/     envelope_probe.py     which check rejects, and where
+           tracker_rate_sweep.py the tau(V) curves behind the rate discussion
+           calibrate_lecture.py  recovers Cf, Cr from the lecture tables
+tests/     the week 1-2 gate (39) plus the week-3 planner and road tests
 ```
 
 ## Findings worth carrying into the report
 
-`tools/tracker_rate_sweep.py` corrected the design document twice — including
-one of its own corrections.
+Measured, not asserted. The argument behind each — and what it overturned — is in
+[DESIGN_NOTES.md](DESIGN_NOTES.md) section 10. The numbers are here.
 
-With the recovered stiffnesses and the lecture's own weights:
+**`tools/tracker_rate_sweep.py`**, with the recovered stiffnesses and the
+lecture's own weights `Q = diag(1,0,1,0)`:
 
-| V [m/s] | 2 | 8 | 10 | 15 | 25 | depends on Q, R |
+| V [m/s] | 2 | 8 | 10 | 15 | 25 | spread over Q, R |
 |---|---|---|---|---|---|---|
 | `10/tau_slow` [Hz] (closed-loop dominant) | 10.8 | 37.8 | **41.7** | 40.9 | 32.7 | **3.7x** |
 | `tau_ol_fast` [ms] (open-loop fastest) | **12.5** | 61.1 | 76.4 | 114.6 | 191.0 | none |
 
-1. **The 1/V divergence sits in the fastest mode, not the dominant one.** By
-   `tau_slow`, low speed is *easier* (10.8 Hz at 2 m/s), which is the opposite of
-   what the design doc's first draft asserted. Lecture 2's "the car park is the
-   stiff case" belongs to `tau_ol_fast`, and it constrains the plant integrator
-   step — not the tracker rate.
+The 1/V divergence sits in the open-loop *fastest* mode, which constrains the
+plant integrator step — not in the closed-loop dominant mode that would set a
+tracker rate. By `tau_slow`, low speed is *easier*. And the worst case moves 3.7x
+on the LQR weights alone, which is why the tracker is Stanley rather than LQR.
 
-2. **"V = 15 m/s understates the requirement" was an overstatement.** Under the
-   lecture's own `Q = diag(1,0,1,0)`, the worst case (41.7 Hz at V = 10) beats the
-   15 m/s figure (40.9 Hz) by only 2.1%. The team note's `tau_slow ~ 0.24 s`
-   reproduces exactly (0.2447 s), so v1.0's number was right *for that weighting*.
+The plant rate is comfortable: at the stiffest speed (2 m/s) the RK4 stability
+limit is 34.85 ms, so 200 Hz carries 6.97x margin — consistent with the lecture's
+own row showing 0.1 s diverging there.
 
-3. **The real problem is the weighting, not the speed point.** The worst-case
-   demand moves between 11.2 Hz (`Q=I`) and 41.7 Hz (lecture `Q`) — 3.7x — on the
-   same car at the same speeds. A rate derived from `tau_slow` and reported as a
-   property of the vehicle is not defensible; Q and R have to be declared with it.
+**`tools/envelope_probe.py`**, sweeping 936 states and 33,635 candidates:
 
-4. **50 Hz may be too slow.** It leaves only 1.20x over the 41.7 Hz worst case,
-   on top of an already-empirical 5–10x rule, before the injected solve latency
-   and the 80 ms steering lag are accounted for. 100 Hz (2.4x) is the
-   recommendation, and it drags the plant rate into the decision: 50:200 is
-   already only 4:1 against a 5–10x cascade separation guideline.
+| Rejected by | Share | Where |
+|---|---|---|
+| road bounds | 57.9% | every speed, growing with it |
+| friction | 27.3% | 22–24 m/s only — the stop candidate |
+| steer rate | 14.7% | 8 m/s only — short `L = v*T` |
+| lateral acceleration | **0%** | never binds |
 
-By contrast the plant rate is comfortable: at the stiffest speed (2 m/s) the RK4
-stability limit is 34.85 ms, so 200 Hz carries 6.97x margin — consistent with the
-lecture's own row showing 0.1 s diverging there.
+The lateral bound was predicted to do almost all the rejecting. It does none,
+though it stays the tightest check among the candidates that survive.
 
-`tests/test_eigenvalues.py` pins all of this down.
+`tests/test_eigenvalues.py` and `tests/test_envelope.py` pin all of this down.

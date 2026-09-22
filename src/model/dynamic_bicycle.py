@@ -1,21 +1,11 @@
-"""Dynamic bicycle -- the plant (design doc v2.0 Section 1.2d, Section 2.2).
+"""Dynamic bicycle -- the plant.
 
-    x = (X, Y, psi, vx, vy, r)      u = (a, delta)
+    x = (X, Y, psi, vx, vy, r) [m, rad, m/s, rad/s]    u = (a, delta)
 
-Six states with lateral tyre forces. This is "reality" for the experiment, and
-it is deliberately one rung above the most detailed *planner* model so that both
-the point-mass planner and the kinematic-bicycle baseline face model error. A
-baseline whose planning model equals the plant sits an exam it wrote itself.
-
-Two plant-only effects live here behind flags, and are off by default so the
-model stays clean for eigenvalue and Jacobian tests:
-  - `saturate`: smooth tyre saturation at the friction limit
-  - the 80 ms steering lag is *not* here; it is an augmentation applied in
-    src/sim/, because it belongs to the actuator, not the vehicle.
-
-Low-speed note: the slip-angle terms carry 1/vx. As vx -> 0 they blow up -- this
-is the "low speed is the stiff case" point from Lecture 2, and the reason
-`v_eps` exists. The guard is smooth so the Jacobians stay exact.
+One rung above the most detailed planning model, so every arm faces model error.
+`saturate` adds smooth tyre saturation, off by default. The 80 ms steering lag is
+an actuator effect and lives in src/sim/. The 1/vx guard is smooth so the
+analytic Jacobians stay exact.
 """
 from __future__ import annotations
 

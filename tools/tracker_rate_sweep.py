@@ -1,6 +1,6 @@
 """Tracker rate selection: time constants across the speed envelope.
 
-Design doc v2.0 Section 1.2e. The v1.0 justification quoted the closed-loop
+Design doc v6.0; DESIGN_NOTES.md section 10. The v1.0 justification quoted the closed-loop
 eigenvalues at V = 15 m/s and stopped there. This produces the whole curve, so
 the rate can be picked from the worst case rather than from one convenient
 speed, and so the choice is robust to the LQR weights rather than an artefact
@@ -42,7 +42,7 @@ WEIGHTINGS = {
 
 SPEEDS = [2.0, 3.0, 5.0, 8.0, 10.0, 15.0, 20.0, 25.0]
 
-# Rates the project commits to (design doc v2.1 Section 1.2e).
+# Rates the project commits to (config/frozen_v1.yaml).
 TRACKER_HZ = 50.0
 PLANT_HZ = 200.0
 

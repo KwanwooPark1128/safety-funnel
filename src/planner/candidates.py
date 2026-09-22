@@ -1,33 +1,14 @@
-"""Candidate trajectories -- path-speed decomposition (design doc v5.0 Section 3.2a).
+"""Candidate trajectories: a path and a speed profile, generated independently.
 
-The planner does not solve anything. It writes down a finite set of trajectories
-in closed form, throws away the ones the car cannot drive, and picks the cheapest
-survivor. This module is the "writes down" half.
+    path    d(s)   quintic lateral offset vs arc length. No time in it.
+    speed   s(t)   quartic arc length vs time. The end POSITION is free.
 
-Following the industry decomposition (Fan et al., Apollo EM planner), a candidate
-is a PATH and a SPEED PROFILE, generated independently:
+Composed curvature, with sigma = 1 - kappa_r*d:
 
-    path    d(s)   lateral offset as a function of reference arc length,
-                   a quintic from the current lateral state to a lane centre
-                   over a transition length L. Geometry only -- no time in it.
+    kappa = (sigma^2*kappa_r + sigma*d'' + 2*kappa_r*d'^2) / (sigma^2 + d'^2)^1.5
 
-    speed   s(t)   arc length as a function of time, a quartic from the current
-                   longitudinal state to a target speed over a horizon T. The
-                   end POSITION is free (speed-keeping form); a stop candidate
-                   pins the end speed to zero instead.
-
-Composing them gives the trajectory. The coefficients come out of 3x3 and 2x2
-linear systems -- `numpy.linalg.solve`, no iteration and no convergence to
-diagnose. That is the whole point of the cheap side of the comparison.
-
-Curvature of a composed path is exact for our piecewise-constant road curvature:
-with sigma = 1 - kappa_r * d,
-
-    kappa_path = (sigma^2 kappa_r + sigma d'' + 2 kappa_r d'^2)
-                 / (sigma^2 + d'^2)^(3/2)
-
-which collapses to the offset-curve formula kappa_r / sigma when d' = d'' = 0.
-That degeneracy is a unit test, not a comment.
+The grid is in DURATIONS, not distances: a_lat = 5.7735*w/T^2, so the speed
+cancels. DESIGN_NOTES.md section 5.1.
 """
 from __future__ import annotations
 
@@ -42,10 +23,7 @@ from ..road.road import Lane, MergeRoad
 # Closed-form coefficient solves
 # --------------------------------------------------------------------- #
 def lateral_quintic(d0: float, dd0: float, ddd0: float, d_f: float, L: float) -> np.ndarray:
-    """Quintic d(u), u in [0, L], from [d0, d', d''] to [d_f, 0, 0].
-
-    Returns coefficients [a0..a5] of a0 + a1 u + ... + a5 u^5.
-    """
+    """Quintic d(u), u in [0, L], from [d0, d', d''] to [d_f, 0, 0]. Returns [a0..a5]."""
     if L <= 0.0:
         raise ValueError(f"transition length must be positive, got {L}")
 
@@ -69,12 +47,7 @@ def lateral_quintic(d0: float, dd0: float, ddd0: float, d_f: float, L: float) ->
 
 
 def longitudinal_quartic(v0: float, acc0: float, v_f: float, T: float) -> np.ndarray:
-    """Quartic s(t) - s0, t in [0, T], from [0, v0, acc0] to [free, v_f, 0].
-
-    Speed-keeping form: the end position is deliberately not constrained, because
-    on a merge what matters is the speed we arrive at, not where we land.
-    Returns coefficients [b0..b4] of b0 + b1 t + ... + b4 t^4, with b0 = 0.
-    """
+    """Quartic s(t)-s0 from [0, v0, acc0] to [free, v_f, 0]. Returns [b0..b4], b0 = 0."""
     if T <= 0.0:
         raise ValueError(f"horizon must be positive, got {T}")
 
@@ -98,11 +71,7 @@ def _poly(coeffs: np.ndarray, u, order: int = 0):
 # --------------------------------------------------------------------- #
 @dataclass(frozen=True)
 class PathCandidate:
-    """A lateral profile d(s). Geometry only -- no time.
-
-    Past s0 + L the profile is held at the target offset, so a path is defined
-    over the whole road and a short transition simply finishes early.
-    """
+    """A lateral profile d(s), held at the target offset past s0 + L. No time in it."""
 
     target_lane: Lane
     s0: float
@@ -271,31 +240,12 @@ class Sampled:
 # --------------------------------------------------------------------- #
 @dataclass(frozen=True)
 class CandidateGrid:
-    """The candidate set. Its size is the planner's only compute knob.
+    """The candidate set; its size is the planner's only compute knob.
 
-    transition_times  lane-change DURATIONS to try                  [s]
+    transition_times  lane-change DURATIONS [s] -- brisk / ordinary / relaxed
     speed_offsets     target speeds relative to the reference speed [m/s]
-    horizon           planning horizon T                            [s]
-    include_stop      add a decelerate-to-zero candidate
-
-    Durations, not distances. The binding constraint on a lane change is
-    lateral acceleration, and for a quintic profile
-
-        a_lat = v^2 * 5.7735 * dd / L^2      with L = v * T
-              = 5.7735 * dd / T^2
-
-    -- the speed cancels. A 3.5 m change therefore costs 3.23 m/s^2 at T = 2.5 s
-    whether the car is doing 8 m/s or 24 m/s, and the minimum feasible duration
-    under 0.5*mu*g is 2.27 s at every speed.
-
-    Fixing DISTANCES instead put the grid in the wrong place at both ends: an
-    earlier (40, 60, 80) m grid offered a 10-second lane change at 8 m/s, which
-    would consume the whole remaining lane, while at 24 m/s the 40 m rung was
-    1.67 s and could never pass the envelope -- a third of the candidate budget
-    spent on trajectories guaranteed to be rejected.
-
-    The three rungs are brisk / ordinary / relaxed, and they mean the same thing
-    at every speed.
+    horizon           planning horizon T [s]
+    v_floor           speed floor used to turn a duration into a distance
     """
 
     transition_times: tuple[float, ...] = (2.5, 3.5, 5.0)
@@ -330,22 +280,10 @@ def generate(
     v_ref: float = 20.0,
     grid: CandidateGrid | None = None,
 ) -> list[Candidate]:
-    """Every (path, speed) pair that is geometrically available from this state.
-
-    Availability is a road question only -- a lane that has ended is not offered,
-    and a lane change that would finish past the drop is not offered. Whether a
-    candidate is DRIVABLE is the envelope filter's job, and whether it is SAFE is
-    the gap check's job. Keeping the three separate is what makes arm A (no
-    funnel) a meaningful control: it runs this same generator.
-    """
+    """Every (path, speed) pair geometrically available from this state."""
     grid = grid or CandidateGrid()
 
-    # ADJACENT LANES ONLY. A lane change is a one-lane primitive: to reach the
-    # lane two over you would have to cross the one between, which is a second
-    # manoeuvre with its own gap to find, not a single path. Offering a
-    # dropping-lane-to-lane-2 quintic would be drawing a move no driver and no
-    # production planner makes in one go -- and for this scenario it is pointless
-    # anyway, since the ego's goal is just to be out of the lane that ends.
+    # Adjacent lanes only: two lanes over is two manoeuvres with two gaps.
     here = min(road.lanes, key=lambda lane: abs(lane.d_center - d0))
     lanes = [
         lane for lane in road.lanes

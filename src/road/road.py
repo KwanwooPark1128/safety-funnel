@@ -1,21 +1,11 @@
-"""Lane-drop merge road (design doc v5.0 Section 3.1).
+"""Lane-drop merge road: `n_through` lanes plus one that ends at `drop_at`.
 
-Geometry for the one scenario this project studies: a gently curved multi-lane
-carriageway plus a lane that ends. The ego starts in the dropping lane and has
-to be out of it before `s_end`, which is the hard deadline that makes this
-scenario a decision problem rather than a waiting game.
+    dropping   d = -lane_width    right of lane 0, ends at drop_at
+    index 0    d = 0              rightmost through lane
+    index 1    d = +lane_width    ...
 
-Lanes are constant lateral offsets of a single `ReferenceCurve`, so `s` means the
-same thing in every lane and a lane change is a move in `d`. Lane indices run
-right to left starting at 0, matching the sign convention (d positive is left):
-
-    index 0   d = 0                 rightmost through lane
-    index 1   d = +lane_width       ...
-    dropping  d = -lane_width       right of lane 0, ends at s_end
-
-The road is validated at construction: `check_offset_regular` refuses geometry on
-which the outermost lane offset is not a well-defined chart, so nothing
-downstream has to re-check it.
+`right_edge_at` steps left at the drop, which makes the deadline geometry rather
+than a rule. Straight by default; a bend is opt-in via `segments` at R >= 400 m.
 """
 from __future__ import annotations
 
@@ -28,13 +18,7 @@ from .curve import ReferenceCurve, Segment
 
 @dataclass(frozen=True)
 class Lane:
-    """One lane: a constant offset from the reference curve.
-
-    index      lane number, 0 = rightmost through lane, increasing to the left
-    d_center   lateral offset of the lane centre                      [m]
-    width      lane width                                             [m]
-    s_end      arc length at which the lane stops existing, or None   [m]
-    """
+    """One lane: centre offset `d_center` [m], width [m], `s_end` [m] if it drops."""
 
     index: int
     d_center: float
@@ -58,17 +42,7 @@ class Lane:
 
 
 class MergeRoad:
-    """A carriageway of `n_through` lanes plus one dropping lane on the right.
-
-    n_through      number of lanes that continue past the merge      [-]
-    lane_width     lane width, same for all lanes                    [m]
-    drop_at        arc length where the dropping lane ends           [m]
-    segments       reference-curve geometry. Defaults to straight, which is
-                   what a lane drop is sited on. To add a bend, pass segments
-                   explicitly and keep R >= 400 m: highway geometry at 20-24
-                   m/s does not go tighter, and anything that does makes the
-                   merge infeasible rather than difficult.
-    """
+    """A carriageway of `n_through` lanes plus one dropping lane on the right."""
 
     def __init__(
         self,
@@ -84,25 +58,7 @@ class MergeRoad:
             raise ValueError("drop_at must be positive")
 
         if segments is None:
-            # STRAIGHT by default. An earlier version put a 150 m arc through the
-            # merge so the lateral-acceleration bound would "actually bite", and
-            # that was wrong twice over:
-            #
-            #   1. R = 150 m is not a highway curve. At 22 m/s it costs 3.23
-            #      m/s^2, about 0.33 g, where highway geometry for this speed
-            #      wants R >= 400-500 m and roughly a tenth of that. A lane drop
-            #      sited on such a bend is not a road anyone builds.
-            #   2. The bound did not need the help. Lateral acceleration on this
-            #      scenario comes from the LANE CHANGE, not from the road: on a
-            #      straight, a third of the candidate set is already rejected for
-            #      cornering too hard (tools/envelope_probe.py). The constraint
-            #      was never decorative.
-            #
-            # Worse, the arc ended exactly where the lane did, so the whole merge
-            # had to happen on the bend and some states had no feasible candidate
-            # at all. Curvature stays available as a parameter -- pass segments
-            # explicitly, keeping R >= 400 m to stay in the range real geometry
-            # uses -- but it is opt-in, not the default.
+            # Straight. A bend was tried and removed; DESIGN_NOTES.md section 4.
             segments = [Segment(400.0)]
 
         self.curve = ReferenceCurve(segments, ds=ds)
@@ -182,13 +138,7 @@ class MergeRoad:
         return self.curve.offset_curvature(s, d)
 
     def max_speed_at(self, s, d, a_lat_max: float):
-        """Speed above which the lateral-acceleration bound is violated on this arc.
-
-        v_max(s, d) = sqrt(a_lat_max / |kappa_d|), unbounded on a straight. This is
-        the constraint the lecture calls a conservative planning rule, expressed
-        as a speed ceiling so the speed-profile candidates can respect it directly
-        instead of being generated and then rejected.
-        """
+        """Speed ceiling from the lateral bound: sqrt(a_lat_max / |kappa_d|). Inf on a straight."""
         kappa = np.abs(np.asarray(self.driven_curvature(s, d), dtype=float))
         with np.errstate(divide="ignore"):
             return np.where(kappa > 1e-9, np.sqrt(a_lat_max / np.maximum(kappa, 1e-9)), np.inf)

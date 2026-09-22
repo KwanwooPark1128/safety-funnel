@@ -1,25 +1,10 @@
-"""SE(2) constant-twist reference (design doc v2.0 Section 1.3, test #2).
+"""Exact SE(2) constant-twist flow, and explicit Euler on the same twist.
 
-Lecture 2/3 study task: hold a constant body twist (v, omega) and compare a
-naive Euler step on (x, y, theta) against the exact SE(2) exponential map.
+    theta(t) = theta0 + omega*t
+    p(t)     = p0 + R(theta0) * V(omega*t) * (v*t, 0)
+    V(phi)   = 1/phi * [[sin phi, -(1-cos phi)], [1-cos phi, sin phi]]
 
-Euler moves along the *current* heading for a whole step and only then rotates,
-so it chords every arc from the outside; the error is a pure integration
-artefact with no model error in it at all. That separation is why this is a good
-test: it isolates eps_disc.
-
-Exact solution for constant twist over time t:
-
-    theta(t) = theta0 + omega * t
-    p(t)     = p0 + R(theta0) * V(omega t) * (v t, 0)
-
-with the SE(2) left Jacobian
-
-    V(phi) = 1/phi * [[ sin phi,     -(1 - cos phi)],
-                      [ 1 - cos phi,  sin phi      ]]
-
-which degenerates to the identity as phi -> 0 (straight line). We use the series
-expansion near zero so the function stays accurate and differentiable there.
+Comparing the two isolates discretisation error. V -> I as phi -> 0.
 """
 from __future__ import annotations
 
@@ -27,10 +12,7 @@ import numpy as np
 
 
 def se2_exact(p0, theta0: float, v: float, omega: float, t: float):
-    """Exact pose after holding twist (v, omega) for time t.
-
-    Returns (position (2,), heading).
-    """
+    """Exact pose after holding twist (v, omega) for time t. Returns (position, heading)."""
     p0 = np.asarray(p0, dtype=float)
     phi = omega * t
 
@@ -71,16 +53,7 @@ def euler_drift(v: float, omega: float, t_end: float, h: float) -> float:
 
 
 def euler_radius_inflation(v: float, omega: float, h: float) -> float:
-    """Closed form for how far outside the true arc Euler's polygon sits.
-
-    Euler traces a regular polygon with side v*h and exterior angle omega*h, so
-    its vertices lie on a circle of radius
-
-        R_euler = (v h / 2) / sin(omega h / 2)
-
-    against the true R = v / omega. Returns R_euler - R, in metres. Useful as an
-    analytic cross-check on the numerical drift.
-    """
+    """Euler's polygon radius minus the true arc radius [m]: (v*h/2)/sin(w*h/2) - v/w."""
     R_true = v / omega
     R_euler = (v * h / 2.0) / np.sin(omega * h / 2.0)
     return float(R_euler - R_true)

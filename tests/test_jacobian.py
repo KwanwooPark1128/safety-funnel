@@ -1,12 +1,11 @@
 """Unit test #4 -- analytic Jacobians vs finite differences, to ~1e-10.
 
-Week 1-2 gate (design doc v2.0 Section 4).
+Week 1-2 gate (design doc v6.0; DESIGN_NOTES.md).
 
-These Jacobians are not decoration: the RTI-SQP baseline (design doc Section 2.3,
-comparison arm C) relinearises the kinematic bicycle every step and feeds the
-result straight to OSQP. A wrong dA/dx there does not raise -- it quietly makes
-the baseline worse, which would flatter our own method. This test is the guard
-on the fairness of the headline comparison.
+These Jacobians are not decoration: arm D hands the kinematic bicycle to IPOPT,
+which differentiates through them on every solve. A wrong dA/dx does not raise --
+it quietly makes the baseline worse, which would flatter our own method. This
+test is the guard on the fairness of the headline comparison.
 
 A plain central difference tops out near 1e-11 only with a well-chosen step; we
 use the 4th-order five-point stencil so truncation is O(h^4) and the 1e-10 bar
@@ -107,7 +106,7 @@ def test_point_mass_jacobians_are_constant():
 
 def test_models_share_one_graph():
     """Each model exposes exactly one dynamics Function, and every discretiser
-    and Jacobian is built from it (design doc Section 3.3, toolchain rule)."""
+    and Jacobian is built from it (the one-graph rule; src/model/base.py)."""
     for name, (model, _, _) in _models().items():
         assert model.f.n_in() == 2 and model.f.n_out() == 1
         # discretisers are cached derivations, not separate implementations
