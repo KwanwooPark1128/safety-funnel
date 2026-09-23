@@ -35,11 +35,15 @@ class DynamicBicycle(VehicleModel):
         alpha_f = delta - ca.arctan((vy + p.lf * r) / vx_s)
         alpha_r = -ca.arctan((vy - p.lr * r) / vx_s)
 
-        Fyf = p.Cf * alpha_f
-        Fyr = p.Cr * alpha_r
+        # Cf and Cr are PER TYRE; a single-track axle carries two of them, so the
+        # axle force is 2*C*alpha. lateral.py uses the same 2*C convention, and
+        # tests/test_plant_linearisation.py holds the two together.
+        Fyf = 2.0 * p.Cf * alpha_f
+        Fyr = 2.0 * p.Cr * alpha_r
 
         if self.saturate:
-            # Static axle loads; tanh gives a smooth, monotone, differentiable
+            # Static AXLE loads, matching the axle forces above -- both sides of
+            # the tanh are per axle. tanh gives a smooth, monotone, differentiable
             # approach to the friction limit instead of a kink at saturation.
             Fzf = p.m * p.g * p.lr / p.L
             Fzr = p.m * p.g * p.lf / p.L

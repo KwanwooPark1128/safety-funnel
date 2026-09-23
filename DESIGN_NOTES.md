@@ -429,6 +429,15 @@ The tools exist to overturn assertions, and they have.
 | — | **The real problem is the weighting.** Worst-case demand moves between 11.2 Hz (`Q=I`) and 41.7 Hz (lecture `Q`) — **3.7x** — on the same car at the same speeds. A rate derived from `tau_slow` and reported as a vehicle property is not defensible. **This is why the tracker is Stanley.** | `tracker_rate_sweep.py` |
 | "The lateral bound causes a third of rejections" | **Zero.** It never binds. Road bounds, friction and steer rate do all the rejecting — see §5.2. | `envelope_probe.py` |
 | "The steering-rate limit rejects almost nothing" | **14.7%**, and it is the *only* check that rejects at 8 m/s. | `envelope_probe.py` |
+| The plant and the linear lateral model are the same vehicle | **They were not.** The plant built tyre forces from the per-tyre stiffness (`Cf*alpha`) while `lateral.py` used the axle stiffness (`2*Cf*alpha`), so the plant ran at half its cornering stiffness: poles at −4.36 ± 3.20i instead of the lecture's −8.73 ± 4.29i. A margin measured off that plant would have been fitted to a vehicle that does not exist. | `test_plant_linearisation.py` |
+
+The stiffness bug is worth dwelling on, because of how it survived. Each module
+was internally consistent, and the analytic-vs-finite-difference check in
+`test_jacobian.py` compares the same wrong model with itself — so 118 tests
+passed against it. Reverting the fix today still leaves all 118 green while 16 of
+the 19 new tests fail. **A model is only pinned where two independently written
+expressions of it are forced to agree**, which is what `test_plant_linearisation.py`
+now does for the plant and `lateral.py`.
 
 The plant rate, by contrast, is comfortable: at the stiffest speed (2 m/s) the RK4
 stability limit is 34.85 ms, so 200 Hz carries **6.97x** margin — consistent with
