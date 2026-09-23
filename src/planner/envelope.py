@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from ..model.frames import lateral_half_extent
 from ..model.params import REFERENCE_CAR, VehicleParams
 from ..road.road import MergeRoad
 from .candidates import Sampled
@@ -70,7 +71,6 @@ class Envelope:
         self.a_total_max = params.mu * params.g
         self.kappa_rate_max = params.kappa_rate_max
         self.v_max_abs = params.v_max_abs
-        self.half_width = 0.5 * params.width
 
     # ------------------------------------------------------------------ #
     def check(self, sam: Sampled) -> Verdict:
@@ -105,16 +105,22 @@ class Envelope:
 
     # ------------------------------------------------------------------ #
     def _road_margin(self, sam: Sampled) -> float:
-        """Clearance from the vehicle body to the nearest road edge, in lane widths."""
+        """Clearance from the vehicle body to the nearest road edge, in lane widths.
+
+        The body is a 4.5 x 1.8 m rectangle, not a point with width: slewed by
+        the 8.3 degrees an ordinary lane change reaches, its rear corner sits
+        0.34 m outside its own half width (src/model/frames.py).
+        """
         if self.road is None:
             return 1.0
 
         left_edge = self.road.d_left_edge
         right_edge = np.asarray(self.road.right_edge_at(sam.s), dtype=float)
+        half = lateral_half_extent(sam.psi_rel, self.p)
 
         # Signed clearance of the body's outer edges to each boundary.
-        clearance_left = left_edge - (sam.d + self.half_width)
-        clearance_right = (sam.d - self.half_width) - right_edge
+        clearance_left = left_edge - (sam.d + half)
+        clearance_right = (sam.d - half) - right_edge
         worst = float(np.min(np.minimum(clearance_left, clearance_right)))
 
         # Normalise by lane width so the number is comparable with the others and

@@ -184,7 +184,8 @@ class Candidate:
         a_lat = v**2 * kappa
 
         x, y = road.to_global(s, d)
-        psi = road.lane_heading(s) + np.arctan2(self.path.slope_of(s), 1.0)
+        psi_rel = np.arctan2(self.path.slope_of(s), 1.0)
+        psi = road.lane_heading(s) + psi_rel
 
         # Rates. Lateral jerk drives the funnel width and curvature rate is what
         # the steering rack has to deliver, so both are produced here rather than
@@ -200,7 +201,7 @@ class Candidate:
 
         return Sampled(t=t, s=s, d=d, v=v, a_lon=a_lon, jerk=jerk, kappa=kappa,
                        kappa_rate=kappa_rate, a_lat=a_lat, a_lat_rate=a_lat_rate,
-                       x=x, y=y, psi=psi, candidate=self)
+                       x=x, y=y, psi=psi, psi_rel=psi_rel, candidate=self)
 
 
 @dataclass(frozen=True)
@@ -220,6 +221,9 @@ class Sampled:
     x: np.ndarray
     y: np.ndarray
     psi: np.ndarray
+    # Body heading MINUS lane heading. The road-bounds check needs it to know
+    # how far a slewed body reaches across the lane, and the tracker will too.
+    psi_rel: np.ndarray
     candidate: Candidate = field(repr=False)
 
     @property

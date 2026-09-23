@@ -231,6 +231,30 @@ time). It is not decorative; it simply never crosses.
 > candidates violated it" are both true: in every one of those 153, something
 > else was already worse.
 
+#### The body has a length, and it changes nothing here
+
+`road_bounds` used to treat the car as a point with width. It now uses the real
+4.5 × 1.8 m rectangle, whose reach across the lane grows with heading (§7). The
+histogram above is **unchanged by that**, and the reason is worth stating rather
+than leaving as a happy coincidence:
+
+| | |
+|---|---|
+| candidates compared | 33,635 |
+| verdicts that flipped | **0** |
+| largest margin loss | 0.20, i.e. 0.70 m, at 8 m/s |
+| `road_bounds` is the tightest check for | 41.3% → 42.4% of candidates |
+
+**The car is closest to an edge where it is not slewed, and is slewed where it
+has metres of room.** The binding moment is sitting in the dying lane or running
+past the drop, both of which happen with the body square to the lane; peak slew
+happens mid-lane-change, in the middle of a 14 m carriageway.
+
+That is a property of a wide straight road, not of the check, and it stops
+holding as soon as the body is checked against **other vehicles** instead of
+kerbs — which is what week 6's gap acceptance does. The measurement is recorded
+here so that when the numbers do move, it is clear what changed.
+
 ### 5.3 Cost and search
 
 Four terms, each normalised to roughly [0, 1] **before** weighting:
@@ -363,9 +387,16 @@ a reference point and quietly destroys the contribution.
 used it; the road check treated the car as a point with width. A rectangle
 slewed by 8.3 degrees reaches **0.34 m** further across the lane than its half
 width, because the CoG sits nearer the front axle and the rear corner swings
-wider. `frames.lateral_half_extent` computes it. It is deliberately **not yet
-wired into the envelope** — that changes the rejection statistics in §5.2, so it
-gets its own change and its own re-measurement.
+wider. `frames.lateral_half_extent` computes it, `envelope._road_margin` uses
+it, and `Sampled` carries `psi_rel` so the extent is known per sample.
+
+Splitting `length` into overhangs is our own assumption: 4.5 − 2.7 = 1.8 m has to
+go somewhere and the slides do not say, so it is split evenly. The consequence is
+a body that is **asymmetric about the reference point** — 2.1 m forward, 2.4 m
+back — so the rear corner is the one that swings wide. The road check uses the
+longer end for both sides, which is conservative.
+
+It changed no verdict in the current scenario; the measurement is in §5.2.
 
 **Carry the lateral state back, not just the position.** The planner builds a
 quintic that starts with zero lateral slope, so replanning from `d` alone restarts

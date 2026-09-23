@@ -40,7 +40,7 @@ def synthetic(n=41, T=4.0, **overrides) -> Sampled:
         a_lon=zeros.copy(), jerk=zeros.copy(), kappa=zeros.copy(),
         kappa_rate=zeros.copy(), a_lat=zeros.copy(), a_lat_rate=zeros.copy(),
         x=np.linspace(0.0, 80.0, n), y=zeros.copy(), psi=zeros.copy(),
-        candidate=None,
+        psi_rel=zeros.copy(), candidate=None,
     )
     fields.update({k: np.asarray(v, dtype=float) if np.ndim(v) else np.full_like(t, v)
                    for k, v in overrides.items()})
@@ -145,6 +145,57 @@ def test_running_off_the_left_edge_is_rejected():
     env = Envelope(P, road)
     v = env.check(synthetic(d=road.d_left_edge + 1.0))
     assert not v.feasible and v.binding == ROAD_BOUNDS
+
+
+def test_an_aligned_body_reduces_to_its_half_width():
+    """psi_rel = 0 must give exactly the point-with-width answer.
+
+    The body model has to be a strict extension of what it replaced, otherwise
+    every road-bounds number recorded before it went in becomes incomparable.
+    """
+    env = Envelope(P, MergeRoad())
+    road = MergeRoad()
+    d = -3.0
+    sam = synthetic(d=d, psi_rel=0.0)
+    v = env.check(sam)
+
+    # synthetic() runs s = 0..80 m, all of it before the drop, so the right edge
+    # is the dropping lane's outer edge rather than the through-lane one.
+    left = road.d_left_edge
+    right = float(np.max(road.right_edge_at(sam.s)))
+    expected = min(left - (d + 0.5 * P.width), (d - 0.5 * P.width) - right) / road.lane_width
+    assert v.margins[ROAD_BOUNDS] == pytest.approx(expected, abs=1e-9)
+
+
+def test_a_slewed_body_has_less_room_than_an_aligned_one():
+    """A 4.5 m car turned across the lane reaches further than its width."""
+    env = Envelope(P, MergeRoad())
+    aligned = env.check(synthetic(d=-3.0, psi_rel=0.0)).margins[ROAD_BOUNDS]
+    slewed = env.check(synthetic(d=-3.0, psi_rel=np.radians(8.3))).margins[ROAD_BOUNDS]
+    assert slewed < aligned
+    # 0.34 m of extra reach, normalised by a 3.5 m lane
+    assert aligned - slewed == pytest.approx(0.34 / 3.5, abs=0.01)
+
+
+def test_the_body_length_can_reject_a_candidate_a_point_would_pass():
+    """The check must be able to bite, or it is decoration.
+
+    It does not bite anywhere in the current scenario -- across 33,635 swept
+    candidates the body changed no verdict, because the car is closest to an
+    edge where it is NOT slewed and is slewed where it has metres of room. That
+    is a property of a wide straight road, not of the check, and it will stop
+    holding once the body is checked against other vehicles rather than kerbs.
+    So the biting case is constructed here explicitly.
+    """
+    env = Envelope(P, MergeRoad())
+    road = MergeRoad()
+    # Right against the road edge, aligned, with 5 cm to spare. s = 0..80 m is
+    # before the drop, so the edge here is the dropping lane's.
+    edge = float(np.max(road.right_edge_at(synthetic().s)))
+    d_edge = edge + 0.5 * P.width + 0.05
+
+    assert env.check(synthetic(d=d_edge, psi_rel=0.0)).margins[ROAD_BOUNDS] > 0.0
+    assert env.check(synthetic(d=d_edge, psi_rel=0.3)).margins[ROAD_BOUNDS] < 0.0
 
 
 def test_road_bounds_are_skipped_when_no_road_is_given():
