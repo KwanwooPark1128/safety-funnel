@@ -26,6 +26,15 @@ class VehicleParams:
     # --- LECTURE: stated in the discretisation slides ---
     length: float = 4.5      # vehicle length                  [m]
 
+    # Overhangs. length - L = 1.8 m of overhang has to be split somehow and the
+    # slides do not say; an even split is the neutral choice. The consequence is
+    # that the BODY IS NOT SYMMETRIC about the reference point: with the CoG as
+    # reference (src/model/frames.py) it reaches lf + overhang = 2.1 m forward
+    # and lr + overhang = 2.4 m back. Those two sum to `length`, which
+    # tests/test_frames.py checks.
+    overhang_front: float = 0.9   # front axle -> front bumper  [m]
+    overhang_rear: float = 0.9    # rear axle -> rear bumper    [m]
+
     # --- ASSUMED: limits the slides do not pin down. Defend in the report. ---
     mu: float = 0.8          # nominal friction coefficient    [-]
     delta_max: float = 0.55  # max road-wheel steer angle      [rad] (~31.5 deg)

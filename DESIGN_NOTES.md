@@ -53,6 +53,7 @@ about optimised C++ MPC.
 | Non-reactive traffic computed live | Pre-recorded log from arm B | The recording would carry B's fingerprint — the gaps in it were opened *for B* — so B would be tested in a world its own driving shaped. With the ego invisible, traffic evolves exactly as it would with no ego present, which is what the recording would have contained. We compute it instead of storing it. |
 | Margin = empirical quantile | Calling it a "funnel" | In the control literature a funnel is an invariant set **with a proof**. We have an empirical bound with no guarantee. Documents and slides say **measured tracking-error margin**; the directory keeps the short name because it is a path, not a claim. |
 | Quantised latency | Raw wall-clock | Reproducibility on another machine. Raw timings are still logged and reported separately, and **p99**, not the mean, is the reported figure — real time is decided by the tail. |
+| Every coordinate is the **CoG** | Rear axle; or leaving it implicit | The plant is CoG-native, so the 200 Hz loop needs no conversion and the funnel reads deviation straight off the plant state. Leaving it implicit was already costing 0.22 m — see §7. |
 
 ---
 
@@ -328,6 +329,43 @@ and **voided**, not silently trusted.
 
 Deadline-miss policy, declared in advance: hold the previous plan; switch to the
 fallback deceleration if less than 1 s of horizon remains.
+
+### The coordinate contract
+
+**Every `(x, y)` and every `(s, d)` in this project is the centre of gravity.**
+`src/model/frames.py` states it and holds the only conversions.
+
+This needed saying because the tree already mixed two reference points. The
+kinematic bicycle integrates `X_dot = v*cos(psi)` with no slip term, which is the
+**rear axle**; the dynamic bicycle balances moments about `lf`/`lr` and carries
+`vy*r`, which is the **CoG**. They are `lr` = 1.5 m apart.
+
+| Where it shows up | Cost of leaving it implicit |
+|---|---|
+| Lane change at 18 m/s, T = 2.5 s | **0.22 m** lateral |
+| Same at 10 m/s | **0.38 m** lateral |
+| Everywhere, always | **1.50 m** longitudinal |
+| Steady turn radius | 8–42 mm — not the problem |
+
+The margin this project measures is expected to be **centimetres** laterally, so
+an undeclared frame would have been five to fifteen times the signal, and it
+would have read as vehicle behaviour rather than as a bug.
+
+**Reconciling the frames does not make the two models agree, and must not.** The
+dynamic bicycle understeers and the kinematic one cannot: steady yaw rate is
+`L/(L + K*v^2)` of the kinematic value, which is 0.88 at 10 m/s and **0.60 at
+22 m/s**. The plant turns 40% less than arm D's planning model for the same
+steer. That gap is the model error the experiment exists to measure, so
+`tests/test_frames.py` asserts it — otherwise someone "fixes" it later by moving
+a reference point and quietly destroys the contribution.
+
+**The body now has a length.** `params.py` declared `length = 4.5 m` and nothing
+used it; the road check treated the car as a point with width. A rectangle
+slewed by 8.3 degrees reaches **0.34 m** further across the lane than its half
+width, because the CoG sits nearer the front axle and the rear corner swings
+wider. `frames.lateral_half_extent` computes it. It is deliberately **not yet
+wired into the envelope** — that changes the rejection statistics in §5.2, so it
+gets its own change and its own re-measurement.
 
 **Carry the lateral state back, not just the position.** The planner builds a
 quintic that starts with zero lateral slope, so replanning from `d` alone restarts
