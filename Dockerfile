@@ -1,12 +1,12 @@
-# Reproducibility container. Design doc v2.1 pass criterion S6:
-# clean checkout + one command, same result on another machine.
+# Reproducibility container: a clean checkout plus one command must give the
+# same result on another machine.
 #
 #   docker build -t safety-funnel .
 #   docker run --rm -v "$PWD/results:/repo/results" safety-funnel
 #
 # Pinned base image and pinned dependencies -- an unpinned `pip install casadi`
-# would make S6 a claim rather than a check. Deliberately no acados: its C
-# toolchain is what breaks "clean checkout, one command" (design doc 3.3).
+# would make reproducibility a claim rather than a check. Deliberately no
+# acados: its C toolchain is what breaks "clean checkout, one command".
 
 FROM python:3.12-slim-bookworm
 
@@ -24,8 +24,8 @@ RUN pip install --no-cache-dir -r requirements.lock
 
 COPY . .
 
-# Single-threaded and deterministic: the solver-fairness protocol (design doc
-# 1.4d) fixes the thread count, and the latency injection must be reproducible.
+# Single-threaded and deterministic: the solver-fairness protocol fixes the
+# thread count, and the latency injection must be reproducible.
 ENV OMP_NUM_THREADS=1 \
     OPENBLAS_NUM_THREADS=1 \
     MKL_NUM_THREADS=1 \

@@ -20,7 +20,7 @@
   },
 
   // Keep the repo LF-only to match .gitattributes; a CRLF sneaking into the
-  // container would change a hash and break S6.
+  // container would change a hash and break reproducibility.
   "files.eol": "\n",
   "files.trimTrailingWhitespace": true,
   "files.insertFinalNewline": true,
