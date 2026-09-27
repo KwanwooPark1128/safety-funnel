@@ -40,12 +40,21 @@ class VehicleParams:
     delta_max: float = 0.55  # max road-wheel steer angle      [rad] (~31.5 deg)
     a_max: float = 4.0       # max longitudinal accel          [m/s^2]
     a_min: float = -8.0      # max longitudinal decel          [m/s^2]
-    tau_steer: float = 0.08  # steering first-order lag        [s]  (plant only)
+    # Steering actuator, plant only. MEASURED on a production car: Costley et
+    # al., arXiv:1708.07771 (2017), 2013 Ford Focus Electric, step inputs at
+    # 5-25 mph fitted with a first-order model, tau = 0.2 s. Replaced an uncited
+    # 0.08 s. The other cited setting -- Autoware's simple_planning_simulator
+    # default, 0.27 s lag plus 0.24 s dead time -- is run alongside, not tuned
+    # between (tools/tracking_error_probe.py).
+    tau_steer: float = 0.2   # steering first-order lag        [s]
+    steer_dead_time: float = 0.0  # pure delay before the lag  [s]
     width: float = 1.8       # vehicle width                   [m]
-    v_max_abs: float = 30.0  # absolute speed cap              [m/s]
+    # A guard, not a limit the scenario should meet: exiD's mainline p95 is
+    # 37.7 m/s (config/exid_merge.yaml), so 30 would have bitten real traffic.
+    v_max_abs: float = 40.0  # absolute speed cap              [m/s]
 
     # A production rack turns 400-600 deg/s at the wheel; through ~16:1 that is
-    # 0.44-0.65 rad/s at the road wheel. The plant models the 80 ms lag; the
+    # 0.44-0.65 rad/s at the road wheel. The plant models the steering lag; the
     # planner is forbidden from demanding a rate the rack could not deliver.
     delta_rate_max: float = 0.5  # max road-wheel steer rate   [rad/s]
 

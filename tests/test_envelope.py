@@ -108,6 +108,13 @@ def test_reversing_is_rejected():
     assert not v.feasible and v.binding == SPEED_RANGE
 
 
+def test_stopping_exactly_is_not_reversing():
+    """Regression: a stop profile ending at -1e-16 m/s was rejected as reversing."""
+    env = Envelope(P)
+    v = env.check(synthetic(v=np.r_[np.linspace(10.0, 0.0, 40), -1e-16]))
+    assert v.margins[SPEED_RANGE] > 0.0
+
+
 def test_overspeed_is_rejected():
     env = Envelope(P)
     v = env.check(synthetic(v=1.1 * P.v_max_abs))

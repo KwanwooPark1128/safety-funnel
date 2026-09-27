@@ -1,0 +1,338 @@
+"""The closed loop.
+
+    observe (50 Hz) -> plan (10 Hz) -> LATENCY -> track (50 Hz) -> plant (200 Hz)
+         ^                                                              |
+         +------------------------- true state ------------------------+
+
+One integer clock, the plant tick (5 ms). The tracker runs every 4 ticks and
+the planner every 20, so no rate ever drifts against another (Lecture 2/3
+p.31) and nothing is interpolated between them.
+
+Per planning tick:
+  1. The planner starts from the state observed NOW, through the sensor.
+  2. Its result is released `latency.ticks(work_units)` plant ticks later.
+     Until then the previous plan stays active. The plan's clock starts at the
+     OBSERVATION, so a late plan is read further along (tracker/reference.py).
+  3. If the planner is still busy at the next planning tick, that tick is a
+     deadline miss: hold the previous plan.
+  4. If the active plan has less than `min_horizon_left` seconds left, switch to
+     the declared fallback (hold lane, shed speed) from the current observation.
+     Steps 3-4 are the deadline-miss policy fixed in advance (DESIGN_NOTES.md
+     section 7).
+
+Where a new plan starts -- TRAJECTORY STITCHING. While the car is within
+0.5 m laterally and 2.5 m longitudinally of the active plan, the next plan
+starts from the ACTIVE PLAN's own state at this instant, not from the measured
+one; beyond that it is re-initialised from the measurement. The thresholds are
+Apollo's defaults (planning_gflags.cc: replan_lateral_distance_threshold,
+replan_longitudinal_distance_threshold). Measured, not assumed: restarting every
+0.1 s from the measured state hands the quintic the curvature the lagging car
+actually has, which at low speed leaves no candidate inside the envelope; the
+planner falls back and brakes. Restarted every cycle, a 10 m/s start fell back
+12 times and an 8 m/s one 58; stitched, none (tests/test_loop.py). Stitching
+also halves the deviation from the plan under sensor noise (lateral p95 0.19 ->
+0.10 m, longitudinal 0.45 -> 0.13 m at 21 m/s), because a plan no longer jumps
+with every noisy measurement. And it keeps the tracking error honest:
+restarted every cycle, the deviation from the plan resets to zero and the
+"measured margin" would be nothing but sensor noise.
+
+Either way the planner is handed the lateral SLOPE and CURVATURE, not just the
+offset (tests/test_search.py shows why): from the plan when stitched; from the
+course angle and yaw rate over speed when re-initialised.
+
+Stitched onto a lane change in progress, the planner is also told where that
+lane change ends, and is offered finishing it there instead of starting a fresh
+one (planner/candidates.py, `carry`). Measured on the nine exiD-quantile starts
+(entry speed p5/p50/p95 x acceleration-lane length p5/p50/p95): without it 7 of
+9 merged, with 56 fallbacks, the 71 m lanes failing; with it 9 of 9, none.
+
+The first plan is computed before t = 0 and is active from the start: the car
+is taken to have been following it already.
+"""
+from __future__ import annotations
+
+import math
+import time
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from ..model.frames import lateral_half_extent
+from ..model.params import REFERENCE_CAR, VehicleParams
+from ..planner.candidates import CandidateGrid
+from ..planner.envelope import Envelope
+from ..planner.search import fallback_plan, plan
+from ..road.road import MergeRoad
+from ..tracker import Reference, SpeedController, SpeedGains, StanleyGains, stanley
+from ..tracker.stanley import wrap
+from .latency import LatencyModel
+from .plant import Plant, PlantConfig
+from .sensor import NOISE_LEVELS, NoiseLevel, Sensor
+
+OUTCOMES = ("merged", "stopped", "off_road", "timeout")
+
+
+@dataclass(frozen=True)
+class Start:
+    """Initial condition: CoG at (s0, d0), moving along the lane at v0."""
+
+    s0: float
+    d0: float
+    v0: float
+    v_ref: float | None = None     # planner's reference speed; default v0
+
+
+@dataclass(frozen=True)
+class LoopConfig:
+    plant_hz: float = 200.0
+    tracker_hz: float = 50.0
+    planner_hz: float = 10.0
+    t_max: float = 40.0
+    noise: NoiseLevel = NOISE_LEVELS["none"]
+    latency: LatencyModel = LatencyModel()
+    seed: int = 0
+    # Deadline-miss policy: below this much horizon, fall back.
+    min_horizon_left: float = 1.0
+    # A run that goes below this is outside the plant's validity (the linear
+    # tyre model near standstill, Lecture 2/3 p.79) and is flagged void.
+    v_void: float = 5.0
+    v_stopped: float = 0.5
+    # Merged = in a through lane this far past the drop.
+    settle_after_drop: float = 40.0
+    # Trajectory stitching (Apollo defaults). stitch=False re-initialises every
+    # plan from the measurement, kept only to show what that costs.
+    stitch: bool = True
+    stitch_lat: float = 0.5
+    stitch_lon: float = 2.5
+    plant: PlantConfig = PlantConfig()
+    stanley: StanleyGains = StanleyGains()
+    speed: SpeedGains = SpeedGains()
+    grid: CandidateGrid = field(default_factory=CandidateGrid)
+
+    def ratios(self) -> tuple[int, int]:
+        track = self.plant_hz / self.tracker_hz
+        plan_ = self.plant_hz / self.planner_hz
+        if abs(track - round(track)) > 1e-9 or abs(plan_ - round(plan_)) > 1e-9:
+            raise ValueError("tracker and planner rates must divide the plant rate")
+        if round(plan_) % round(track):
+            raise ValueError("the planner rate must divide the tracker rate")
+        return int(round(track)), int(round(plan_))
+
+
+@dataclass(frozen=True)
+class RoadState:
+    """What the planner needs, read off one (observed) CoG state."""
+
+    s: float
+    d: float
+    v: float
+    dd: float      # dd/ds
+    ddd: float     # d2d/ds2
+    psi_rel: float
+
+
+def lateral_derivatives(road: MergeRoad, s: float, d: float, course: float,
+                        kappa: float) -> tuple[float, float]:
+    """(dd/ds, d2d/ds2) of a path through (s, d) with this course and curvature.
+
+    Inverts the composed-curvature formula of planner/candidates.py.
+    """
+    _, _, psi_lane, kappa_r = road.curve.pose_at(s)
+    kappa_r = float(kappa_r)
+    sigma = 1.0 - kappa_r * d
+    dd = sigma * math.tan(wrap(course - float(psi_lane)))
+    ddd = (kappa * (sigma**2 + dd**2) ** 1.5 - sigma**2 * kappa_r - 2.0 * kappa_r * dd**2) / sigma
+    return dd, ddd
+
+
+def road_state(x: np.ndarray, road: MergeRoad, p: VehicleParams = REFERENCE_CAR) -> RoadState:
+    X, Y, psi, vx, vy, r = (float(v) for v in x)
+    s, d = road.to_frenet(X, Y)
+    v = math.hypot(vx, vy)
+    # The CoG moves along its COURSE, heading plus sideslip; that is the path
+    # whose slope and curvature a re-initialised quintic has to continue. Path
+    # curvature ~ r / v (ignores the sideslip rate, small away from the limit).
+    course = psi + math.atan2(vy, vx)
+    dd, ddd = lateral_derivatives(road, float(s), float(d), course, r / max(v, p.v_eps))
+    return RoadState(s=float(s), d=float(d), v=v, dd=dd, ddd=ddd,
+                     psi_rel=wrap(psi - float(road.lane_heading(float(s)))))
+
+
+def plan_state(ref: Reference, t: float, road: MergeRoad) -> tuple[RoadState, float]:
+    """Where the active plan says the car is at time t, and its acceleration there.
+
+    Exact from the plan's polynomials when it has them; from the sampled arrays
+    otherwise (a planner that only returns samples, e.g. arm D).
+    """
+    if ref.candidate is not None:
+        tau = float(t) - ref.t0
+        sp, path = ref.candidate.speed, ref.candidate.path
+        s = float(sp.s_of(tau))
+        dd, ddd = float(path.slope_of(s)), float(path.curvature_rate_of(s))
+        return RoadState(s=s, d=float(path.d_of(s)), v=float(sp.v_of(tau)), dd=dd, ddd=ddd,
+                         psi_rel=math.atan(dd)), float(sp.a_of(tau))
+    s, v, a = ref.at_time(t)
+    d, psi, kappa = ref.at_s(s)
+    dd, ddd = lateral_derivatives(road, s, d, psi, kappa)
+    return RoadState(s=s, d=d, v=v, dd=dd, ddd=ddd,
+                     psi_rel=wrap(psi - float(road.lane_heading(s)))), a
+
+
+@dataclass
+class LoopLog:
+    frames: dict[str, np.ndarray]
+    plans: list[dict]
+    outcome: str
+    void: bool
+    deadline_misses: int
+    fallbacks: int          # deadline-policy fallbacks (plan ran out)
+    reinits: int            # plans started from the measurement, not stitched
+    t_end: float
+    s_merged: float | None
+
+    def summary(self) -> dict:
+        f = self.frames
+        e_lat, e_lon = np.abs(f["e_lat"]), np.abs(f["e_lon"])
+        wall = np.array([pl["wall_s"] for pl in self.plans])
+        lat = np.array([pl["latency_s"] for pl in self.plans])
+        return {
+            "outcome": self.outcome, "void": self.void, "t_end": round(self.t_end, 3),
+            "s_merged": None if self.s_merged is None else round(self.s_merged, 1),
+            "n_plans": len(self.plans), "deadline_misses": self.deadline_misses,
+            "fallbacks": self.fallbacks, "reinits": self.reinits,
+            "planner_fallbacks": int(sum(pl["planner_fallback"] for pl in self.plans)),
+            "e_lat_max": float(e_lat.max()), "e_lat_p95": float(np.percentile(e_lat, 95)),
+            "e_lon_max": float(e_lon.max()), "e_lon_p95": float(np.percentile(e_lon, 95)),
+            "latency_s_max": float(lat.max()) if lat.size else 0.0,
+            "wall_s_p99": float(np.percentile(wall, 99)) if wall.size else 0.0,
+        }
+
+
+# --------------------------------------------------------------------------- #
+def run(road: MergeRoad, start: Start, cfg: LoopConfig = LoopConfig(),
+        p: VehicleParams = REFERENCE_CAR) -> LoopLog:
+    track_every, plan_every = cfg.ratios()
+    h = 1.0 / cfg.plant_hz
+    dt_track = track_every * h
+    v_ref = start.v0 if start.v_ref is None else start.v_ref
+
+    plant = Plant(p, cfg.plant)
+    X0, Y0 = road.to_global(start.s0, start.d0)
+    plant.reset([float(X0), float(Y0), float(road.lane_heading(start.s0)), start.v0, 0.0, 0.0])
+    sensor = Sensor(cfg.noise, cfg.seed, dt_track)
+    speed_ctl = SpeedController(p, cfg.speed)
+    envelope = Envelope(p, road)
+
+    def make_plan(rs: RoadState, acc0: float, carry=None):
+        t_wall = time.perf_counter()
+        pl = plan(road, s0=rs.s, d0=rs.d, v0=rs.v, acc0=acc0, v_ref=v_ref, dd0=rs.dd,
+                  ddd0=rs.ddd, envelope=envelope, grid=cfg.grid, params=p, carry=carry)
+        return pl, time.perf_counter() - t_wall
+
+    plans: list[dict] = []
+
+    def record(pl, wall, t_obs, t_rel, ticks, fallback_forced=False):
+        d = pl.diagnostics
+        plans.append({"id": len(plans), "t_obs": t_obs, "t_release": t_rel,
+                      "latency_s": t_rel - t_obs, "latency_ticks": ticks,
+                      "work_units": d.work_units, "wall_s": wall,
+                      "n_candidates": d.n_candidates, "n_survivors": d.n_survivors,
+                      "planner_fallback": d.fallback, "forced_fallback": fallback_forced,
+                      "target_lane": pl.trajectory.candidate.path.target_lane.index})
+
+    # Startup: the first plan is already active at t = 0.
+    obs = sensor.measure(plant.x)
+    first, wall = make_plan(road_state(obs, road, p), 0.0)
+    active = Reference.from_sampled(first.trajectory, t0=0.0)
+    record(first, wall, 0.0, 0.0, 0)
+    active_id = 0
+    pending = None             # (plan, wall, t_obs, release_tick, ticks)
+
+    names = ("t", "X", "Y", "psi", "vx", "vy", "r", "s", "d", "s_obs", "d_obs",
+             "delta_cmd", "delta", "a_cmd", "a", "s_ref", "v_ref", "d_ref",
+             "e_lat", "e_lon", "e_front", "plan_id", "fallback")
+    rows: list[tuple] = []
+
+    delta_cmd, a_cmd = 0.0, 0.0
+    deadline_misses = fallbacks = reinits = 0
+    outcome, void, s_merged = "timeout", False, None
+    n_ticks = int(round(cfg.t_max / h))
+
+    for k in range(n_ticks + 1):
+        t = k * h
+
+        if pending is not None and k >= pending[3]:
+            pl, wall, t_obs, _, ticks = pending
+            record(pl, wall, t_obs, t, ticks)
+            active = Reference.from_sampled(pl.trajectory, t0=t_obs, fallback=pl.is_fallback)
+            active_id = len(plans) - 1
+            pending = None
+
+        if k % track_every == 0:
+            obs = sensor.measure(plant.x)
+            rs_obs = road_state(obs, road, p)
+
+            if k % plan_every == 0 and k > 0:
+                if pending is None:
+                    start_rs, acc0, carry = rs_obs, plant.a, None
+                    if cfg.stitch:
+                        rs_plan, a_plan = plan_state(active, t, road)
+                        if (abs(rs_obs.d - rs_plan.d) <= cfg.stitch_lat
+                                and abs(rs_obs.s - rs_plan.s) <= cfg.stitch_lon):
+                            start_rs, acc0 = rs_plan, a_plan
+                            # Stitched onto a plan mid-lane-change: offer its
+                            # remainder, so finishing what was started is an option.
+                            if active.s_complete is not None and not active.fallback:
+                                carry = (active.target_lane, active.s_complete - rs_plan.s)
+                        else:
+                            reinits += 1
+                    pl, wall = make_plan(start_rs, acc0, carry)
+                    ticks = cfg.latency.ticks(pl.diagnostics.work_units, h)
+                    pending = (pl, wall, t, k + ticks, ticks)
+                else:
+                    deadline_misses += 1
+
+            if active.remaining(t) < cfg.min_horizon_left and not active.fallback:
+                fb = fallback_plan(road, rs_obs.s, rs_obs.d, rs_obs.v, plant.a,
+                                   cfg.grid.horizon, 0.02)
+                active = Reference.from_sampled(fb, t0=t, fallback=True)
+                fallbacks += 1
+                active_id = -1
+
+            lat = stanley(obs, active, road, p, cfg.stanley)
+            a_cmd, _ = speed_ctl(obs[3], active, t, dt_track)
+            delta_cmd = lat.delta_cmd
+
+            # Truth, for logging and for judging the run -- never for control.
+            tr = road_state(plant.x, road, p)
+            s_ref, v_ref_t, _ = active.at_time(t)
+            d_ref, _, _ = active.at_s(tr.s)
+            rows.append((t, *plant.x, tr.s, tr.d, rs_obs.s, rs_obs.d, delta_cmd, plant.delta,
+                         a_cmd, plant.a, s_ref, v_ref_t, d_ref, tr.d - d_ref, tr.s - s_ref,
+                         lat.e_front, active_id, active.fallback))
+
+            if tr.v < cfg.v_void:
+                void = True
+            here = road.lane_at(tr.d, tr.s)
+            if s_merged is None and here is not None and not here.is_dropping \
+                    and abs(tr.d - here.d_center) < 0.3:
+                s_merged = tr.s
+            ext = float(lateral_half_extent(tr.psi_rel, p))
+            if tr.d + ext > road.d_left_edge or tr.d - ext < float(road.right_edge_at(tr.s)):
+                outcome = "off_road"
+                break
+            if tr.v < cfg.v_stopped:
+                outcome = "stopped"
+                break
+            if tr.s > road.drop_at + cfg.settle_after_drop and here is not None \
+                    and not here.is_dropping:
+                outcome = "merged"
+                break
+
+        plant.step(a_cmd, delta_cmd)
+
+    arr = np.array(rows, dtype=float)
+    frames = {n: arr[:, i] for i, n in enumerate(names)}
+    return LoopLog(frames=frames, plans=plans, outcome=outcome, void=void,
+                   deadline_misses=deadline_misses, fallbacks=fallbacks, reinits=reinits,
+                   t_end=float(frames["t"][-1]), s_merged=s_merged)

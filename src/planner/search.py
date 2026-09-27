@@ -88,8 +88,12 @@ def plan(
     ddd0: float = 0.0,
     dt: float = 0.02,
     method: str = "grid",
+    carry: tuple | None = None,
 ) -> Plan:
-    """One planning cycle. Lower cost wins; nothing survives means fallback."""
+    """One planning cycle. Lower cost wins; nothing survives means fallback.
+
+    `carry` is the lane change under way, if any (candidates.generate).
+    """
     if method != "grid":
         raise NotImplementedError(f"search method {method!r} lands in week 7")
 
@@ -97,7 +101,7 @@ def plan(
     envelope = envelope or Envelope(params, road)
 
     candidates = generate(road, s0=s0, d0=d0, v0=v0, acc0=acc0,
-                          dd0=dd0, ddd0=ddd0, v_ref=v_ref, grid=grid)
+                          dd0=dd0, ddd0=ddd0, v_ref=v_ref, grid=grid, carry=carry)
     sampled = [c.sample(road, dt=dt, T=grid.horizon) for c in candidates]
     survivors, verdicts = envelope.filter(sampled)
 

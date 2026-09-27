@@ -27,7 +27,7 @@ of only logging it.
 |---|---|---|---|
 | **A** | point mass | none | lower bound — shows the margin matters |
 | **B** | point mass | one constant | the honest cheap baseline |
-| **C** | point mass | **measured** | our proposal |
+| **C** | point mass | **measured** (own tracking + prediction of the others, §6) | our proposal |
 | **D** | kinematic bicycle NLP (IPOPT) | measured | higher-fidelity upper bound |
 
 They differ in the planning model and the margin, **and in nothing else**. Same
@@ -52,7 +52,12 @@ about optimised C++ MPC.
 | Stanley + PI tracker | LQR | LQR's `Q` and `R` are a design choice, not a property of the car: the worst-case rate they imply moves **3.7x** across reasonable weightings. Every number derived from them needs that caveat. Stanley has a sign convention and a gain, both statable and testable. |
 | Non-reactive traffic computed live | Pre-recorded log from arm B | The recording would carry B's fingerprint — the gaps in it were opened *for B* — so B would be tested in a world its own driving shaped. With the ego invisible, traffic evolves exactly as it would with no ego present, which is what the recording would have contained. We compute it instead of storing it. |
 | Margin = empirical quantile | Calling it a "funnel" | In the control literature a funnel is an invariant set **with a proof**. We have an empirical bound with no guarantee. Documents and slides say **measured tracking-error margin**; the directory keeps the short name because it is a path, not a claim. |
-| Quantised latency | Raw wall-clock | Reproducibility on another machine. Raw timings are still logged and reported separately, and **p99**, not the mean, is the reported figure — real time is decided by the tail. |
+| Latency from counted work | Raw wall-clock | Reproducibility on another machine. The planner counts its own work; `delay = 2.689 ms + work × 0.49 µs`, fitted once on an idle reference machine and frozen (`src/sim/latency.py`). Measuring per run would not even be stable on one machine: a first probe under load gave 2.3× the idle cost. Raw timings are still logged, and **p99**, not the mean, is the reported figure — real time is decided by the tail. |
+| Trajectory stitching | Replan from the measured state every cycle | Measured, §7. Restarting from the lagging car's curvature made the planner infeasible at low speed, and it would have reset the tracking error to zero every 0.1 s. |
+| A started lane change is finished on schedule or abandoned | Offer fresh lane changes from "now" every cycle | Measured, §7. Durations counted from now make replanning time-inconsistent (Bellman): a fresh 2.5 s lane change always looks gentler than the rest of one begun 0.2 s ago, so it is restarted forever. On exiD's shortest acceleration lanes that ran every start off the end. |
+| 7 s horizon | 4 s | Lecture 2/3 p.30: the horizon must cover the manoeuvre, and the median human lane change is 6.3 s. 4 s rested on a slide example the same lecture says is not a justification. 4–8 s change nothing else in the loop; the work grows linearly and the planning time stays ~11 ms (§7). |
+| Steering lag measured on a car (0.2 s) | An uncited 80 ms; or sweeping values until results look right | Costley et al. 2017, first-order fit on a Ford Focus Electric. The only other sourced value, Autoware's simulator default, is reported, not averaged in (§7). |
+| Sensor noise from a requirement | No noise; or invented σ | Without noise every run of a plan deviates identically and the margin's quantile has no distribution. σ is Reid et al. 2019's freeway localisation requirement ÷ 1.96, and none / half / full are all reported. |
 | Every coordinate is the **CoG** | Rear axle; or leaving it implicit | The plant is CoG-native, so the 200 Hz loop needs no conversion and the funnel reads deviation straight off the plant state. Leaving it implicit was already costing 0.22 m — see §7. |
 
 ---
@@ -154,8 +159,23 @@ remaining lane — while at 24 m/s the 40 m rung was 1.67 s and could never pass
 envelope. **A third of the candidate budget was spent on trajectories guaranteed
 to be rejected.**
 
-The three rungs are *brisk / ordinary / relaxed*, and they mean the same thing at
-every speed.
+The three rungs mean the same thing at every speed, and since exiD they are
+measured rather than named: **2.5 s** (the physical floor, 2.27 s, plus margin),
+**4.1 s** (p5 of how long real drivers take) and **6.3 s** (their median).
+"How long a driver took" needs care, because measured lateral speed never
+reaches zero: the tool times the stretch where lateral speed stays above 10% of
+its peak and divides by 0.8269, the fraction of a quintic that same window
+covers (`src/traffic/calibrate.py`; the fraction is derived there and checked
+numerically in `tests/test_calibration.py`).
+
+Two things the data said that the design had not planned for. Real lane changes
+are slower than the old rungs (3.5 and 5.0 s) assumed. And the median, 6.3 s, is
+longer than the old 4 s horizon — so the horizon is now **7 s**, which covers
+the longest rung, as Lecture 2/3 p.30 asks. `make horizon` measures what 4–8 s
+cost (`results/horizon_sweep.md`): on the nine exiD-quantile starts every
+horizon merges 9/9 with no fallback, the work grows linearly (10,854 → 18,954
+units from 4 to 7 s) and the planning time barely moves (9.9 → 10.9 ms, a
+fixed cost dominates) — far inside the 100 ms cycle.
 
 #### Where 5.7735 comes from, and how to say it out loud
 
@@ -205,8 +225,28 @@ guessing.
 
 #### What actually rejects — measured, not predicted
 
-Sweeping the grid across the scenario (936 states, 33,635 candidates,
-`tools/envelope_probe.py`):
+**Current numbers** (`make sweep`: 364 states over exiD's entry speeds 14–27 m/s,
+11,016 candidates, the measured grid, the 7 s horizon):
+
+| Check | Share of rejections | Where |
+|---|---|---|
+| `road_bounds` | **100%** | every speed — the lane ending |
+| every other check | 0% | never |
+
+Among survivors, `lateral_accel` is the tightest 22.8% of the time. At the old
+4 s horizon `friction` did 30.7% of the rejecting (stopping inside 4 s is
+harsh; inside 7 s it is not). A 12.3% share of "reversing" that appeared with
+the longer horizon was a floating-point artefact — a stop profile ending at
+−1e-16 m/s — fixed with a 1 mm/s tolerance and pinned in `tests/test_envelope.py`.
+
+The steering-rate result below does not survive real speeds: all of its 14.7%
+came from 8 m/s, and exiD shows no merging car entering that slowly (p5 is
+14.4 m/s). The history is kept because it is the record of a prediction the
+measurement overturned.
+
+**Earlier numbers** (936 states, 33,635 candidates, 8–24 m/s, the invented grid
+of 3.5 / 5.0 s and −4…+2 m/s; not regenerable — no tool produced them, which is
+why `--sweep` exists):
 
 | Check | Share of rejections | Where |
 |---|---|---|
@@ -322,12 +362,57 @@ confidence `1 - epsilon`. Framing it that way puts it in the course's own Module
 vocabulary and turns an arbitrary choice into a swept axis:
 `epsilon` in {0.20, 0.10, 0.05, 0.01} is reported, not assumed.
 
-**Expected to be dominated by the longitudinal component**: lateral deviation on a
-smooth lane change is centimetres, while speed-tracking error under delay
-integrates to metres over a 4 s horizon — and gap decisions live at the metre
-scale. If that expectation is wrong the experiment may have no signal, so the
-magnitudes get measured as soon as the tracker and plant land (week 4), not at
-week 7.
+**The expectation, and what the first measurement said.** The expectation was
+that the longitudinal component would dominate: lateral deviation centimetres,
+speed-tracking error under delay integrating to metres over 4 s. It was measured
+the day the tracker and plant landed (`make tracking`,
+`results/tracking_error_probe.md`), one plan followed to the end of its horizon:
+
+| | lateral, max over the plan | longitudinal, max over the plan |
+|---|---|---|
+| median case | 0.06 m | 0.13 m |
+| worst case | 0.31 m (brisk lane change at 26 m/s) | 0.38 m |
+
+Half right. Longitudinal is larger in the typical case, but it is decimetres,
+not metres — with a feed-forward the speed loop barely falls behind. Lateral
+grows with speed, as the understeer below says it must (0.10 m at 14 m/s,
+0.31 m at 26). Sensor noise at the full freeway requirement adds under a
+centimetre to either: the error is the car, not the measurement.
+
+**This was the risk the team named.** Accepted gaps in exiD are 9–11 m at p5; a
+margin of decimetres would decide almost nothing. Two things changed that,
+both from sources rather than tuning:
+
+1. The steering lag is now the one measured on a car (0.2 s, not an uncited
+   80 ms). Over a whole 7 s plan the ego ends up at most 0.43–0.46 m off
+   laterally and 0.49–0.50 m longitudinally (`results/tracking_error_probe.md`)
+   — larger, and still decimetres.
+2. **The margin now also covers where the other cars will be.** The gap check
+   needs the other car's position, and that is a prediction. Measured on
+   held-out exiD (`config/prediction_error.yaml`, 15,717 predictions of
+   target-lane vehicles), constant velocity is off by 0.39 / 3.24 / 8.56 m at
+   the 95th percentile after 1 / 3 / 5 s. The literature brackets it (RMSE at
+   5 s: highD 2.42 m, Bhattacharyya et al. 2020; NGSIM 6.68 m, Deo & Trivedi
+   2018; ours 3.86 m).
+
+The resulting budget (`make margin`, `results/margin_budget.md`), each source
+given half of ε so the sum is exceeded with probability at most ε:
+
+| τ | 1 s | 2 s | 3 s | 4 s | 5 s |
+|---|---|---|---|---|---|
+| margin, ε = 0.05 | 0.59 m | 2.31 m | 4.70 m | 7.86 m | 11.66 m |
+| of which own tracking | 0.09 | 0.39 | 0.46 | 0.48 | 0.47 |
+
+Against real accepted gaps (p5 9–11 m, p25 21–23 m) this is no longer
+negligible: over the seconds a merge takes, the margin is the size of the gaps
+it decides about. What it means for the arms: the ego's own dynamics are the
+small part; **most of what a measured margin measures is prediction**, which
+grows with the horizon. B (one constant) against C (measured, growing with τ)
+is therefore a real difference in which gaps are taken.
+
+**Decided (2026-09-27): the contribution is stated as a measured margin of the
+ego's own tracking error PLUS the prediction error of the other cars**, both
+measured, both at the declared ε — not tracking alone.
 
 **Both sides get one.** Arm D is not identical to the plant either, so its margin
 is measured by the same procedure. The **difference** between the two maps is
@@ -347,12 +432,72 @@ The plant is the **dynamic bicycle**, one rung above the most detailed *planning
 model. Every arm therefore faces model error, D included: a baseline whose
 planning model equals the plant is sitting an exam it wrote itself.
 
-Operating speed stays in 8-24 m/s, so the low-speed regime where the linear tyre
-model stops being valid is never entered. A run that drops below 5 m/s is logged
-and **voided**, not silently trusted.
+Operating speed follows exiD (entry 14.4–26.5 m/s, target lane 20.1–30.6 m/s),
+so the low-speed regime where the linear tyre model stops being valid is never
+entered. A run that drops below 5 m/s is logged and **voided**, not silently
+trusted.
 
-Deadline-miss policy, declared in advance: hold the previous plan; switch to the
-fallback deceleration if less than 1 s of horizon remains.
+Built (`src/sim/`, `src/tracker/`), one integer clock of 5 ms plant ticks:
+
+| Piece | What it is |
+|---|---|
+| plant | dynamic bicycle, RK4 at 200 Hz, tanh tyre saturation with friction-circle combined slip; steering through an exact first-order lag of 0.2 s (measured on a Ford Focus Electric, Costley et al. 2017), optional dead time, the rack's slew limit and the stop |
+| sensor | pose noise at none / half / the Reid et al. freeway requirement; speed and yaw rate exact |
+| tracker | Stanley about the front axle with kinematic curvature feed-forward, `k = 1.0` by a stated rule (2.0 under the old 80 ms lag: a slower actuator tolerates less gain); PI on speed with the plan's acceleration fed forward |
+| latency | 2.689 ms + counted work × 0.49 µs, rounded up to ticks, counted from the observation (affine: the fixed cost dominates; a 7 s plan measures ~11 ms) |
+
+**The steering actuator, and the one that breaks the tracker.** The lag is the
+one number the tracking error depends on most, so it is taken from a
+measurement on a car rather than chosen: τ = 0.2 s. The only other value found
+with a source, Autoware's simulator default (0.27 s lag plus 0.24 s dead time,
+no vehicle stated), was run too and is reported, not averaged in: with it the
+Stanley tracker is **unstable** at 16–24 m/s for every gain from 0.25 to 1.5.
+Half a second of combined delay needs a delay-compensated tracker (§12).
+
+**A bug the loop found in week-3 code.** `PathCandidate.slope_of` and
+`curvature_rate_of` returned zero at the path's own first point (`u > 0` where
+it must be `u >= 0`). A lane change from rest starts at zero anyway, so nothing
+showed until plans were resumed mid-lane-change: the first sample then showed a
+curvature step that is not there, and the steering-rate check rejected the very
+lane change it had accepted 0.1 s earlier. Pinned in `tests/test_candidates.py`.
+
+Deadline-miss policy, declared in advance and now tested: hold the previous
+plan; switch to the fallback if less than 1 s of horizon remains.
+
+**Stitching — where a new plan starts.** Measured before it was designed. Each
+plan used to start from the measured state. But the car lags its plan by the
+actuator, so a quintic restarted from the car's *actual* curvature has to bend
+back hard in its first metres; at low speed nothing then passes the envelope,
+the planner falls back and brakes. Restarted every cycle (7 s horizon, 0.2 s
+actuator), a 10 m/s start fell back 12 times and an 8 m/s one 58. Now each
+plan starts from the **active plan's** state at this instant — evaluated
+exactly from its polynomials — while the car is within 0.5 m laterally and
+2.5 m longitudinally of it (Apollo's own defaults), and from the measurement
+only beyond that. Stitched: none (`tests/test_loop.py`).
+
+It matters for the contribution too. Restarted from the car every 0.1 s, the
+deviation from the plan resets to zero every cycle and the "measured margin"
+would be nothing but sensor noise. And under noise, stitching halves the
+deviation (lateral p95 0.19 → 0.10 m, longitudinal 0.45 → 0.13 m at 21 m/s),
+because a plan no longer jumps with every noisy measurement.
+
+**Finish what was started.** Stitching alone was not enough. The rungs are
+durations counted from *now*, so a 2.5 s lane change begun 0.2 s ago competes
+every cycle with a fresh 2.5 s one from here, which always looks gentler — and
+wins. The lane change is restarted every 0.1 s and never finished; on exiD's
+shortest acceleration lanes (71 m, p5) every start ran off the end. That is
+time-inconsistency in the sense of Bellman's principle (Module 0): the rest of
+the plan being executed must still be on offer. So, stitched onto a lane change
+in progress, the planner is offered finishing it at the same end point —
+exactly the rest of the old quintic, which six boundary conditions fix — in
+place of fresh rungs toward that lane; abandoning it (rungs back) stays open.
+On the nine exiD-quantile starts (entry speed × lane length, p5/p50/p95):
+
+| | merged | fallbacks | merge point on the 71 m lanes |
+|---|---|---|---|
+| no "finish" candidate | 7/9 | 56 | 2 of 3 ran off the end |
+| "finish" added alongside fresh rungs | 9/9 | 0 | 237–240 m (still procrastinating) |
+| "finish" replaces rungs toward that lane (kept) | 9/9 | 0 | 228–239 m |
 
 ### The coordinate contract
 
@@ -435,10 +580,52 @@ ego drifts and signals -> driver reads the intent and eases off
 and the ego's margin decides which of those gaps it is willing to take. **That is
 where B vs C becomes an interaction result rather than an ego-internal one.**
 
+**What exiD says about that sequence** (6,263 merges, `config/exid_merge.yaml`):
+it is rarer than the design assumed. The follower in the target lane braked in
+the 3 s before the merging car crossed in **2.6%** of merges, and in **2.0%**
+while its own leader did not — braking that only the merging car explains.
+Moving over a lane is commoner: the car beside-and-behind the merger changed
+lane around the merge in up to **13.8%** (an upper bound; some were overtaking
+anyway). The yielding layer is calibrated to that, not to a cooperative driver
+we would like to meet, and the absence of MOBIL is stated with its size.
+
+**The IDM fit** (`config/idm_params.yaml`, 15,924 following segments). The v5.0
+plan declared a five-parameter fit on acceleration. It does not identify: 84% of
+vehicles ended with `s0` on the search box, 77% with `b`. So the fit was changed,
+and the change is recorded rather than hidden:
+
+- **v0** comes from free driving (no leader within 5 s), 19.7–39.8 m/s. A
+  follower's own v0 is unobservable, so it gets the median free speed among
+  drivers faster than it went — otherwise IDM brakes it and the fit buys the
+  speed back with an absurd headway (the first attempt produced T = 0.35 s).
+- **s0** is held at the literature value: it acts only near standstill, and
+  exiD's mainline hardly stops.
+- **T, a, b** are fitted on spacing (Punzo et al. 2021) with a weak prior on
+  the literature value, so a stretch that never brakes leaves b where it was
+  instead of on the search box. Median T 0.76 s, a 0.70 m/s², b 2.29 m/s².
+- **Held-out check** (every fifth recording, never fitted): replaying the
+  follower behind its recorded leader, the fitted population halves the
+  literature default's error — median ADE 7.07 → 3.32 m, FDE 14.6 → 7.2 m.
+
 Each vehicle's courtesy is a **hidden** parameter. The ego observes behaviour, not
 intent, which is what forces the margin to absorb intent uncertainty. Whether and
 when drivers open gaps is measurable in exiD: did a mainline vehicle decelerate
 *before* the merging vehicle entered its lane?
+
+### Prediction: measured before chosen
+
+On held-out exiD, the fitted IDM predicts target-lane vehicles **worse** than
+constant velocity at every horizon (95th percentile at 5 s: 11.9 m against
+8.6 m; `config/prediction_error.yaml`). Bhattacharyya et al. (2020) found the
+same on highD (RMSE at 5 s: 8.02 m against 2.42 m). A good car-following model
+is not automatically a good short-horizon predictor: steady highway traffic is
+close to constant velocity, and IDM adds its own dynamics on top.
+
+**Decided (2026-09-27): the ego predicts at constant velocity**; IDM stays as
+the model that drives the traffic. The plan below was written before this was
+measured and is kept as the record of why prediction must not be perfect —
+which constant velocity guarantees by construction, since the ego never uses
+the traffic's parameters at all.
 
 ### Prediction: the perfect-information cheat is removed
 
@@ -498,6 +685,15 @@ The tools exist to overturn assertions, and they have.
 | — | **The real problem is the weighting.** Worst-case demand moves between 11.2 Hz (`Q=I`) and 41.7 Hz (lecture `Q`) — **3.7x** — on the same car at the same speeds. A rate derived from `tau_slow` and reported as a vehicle property is not defensible. **This is why the tracker is Stanley.** | `tracker_rate_sweep.py` |
 | "The lateral bound causes a third of rejections" | **Zero.** It never binds. Road bounds, friction and steer rate do all the rejecting — see §5.2. | `envelope_probe.py` |
 | "The steering-rate limit rejects almost nothing" | **14.7%**, and it is the *only* check that rejects at 8 m/s. | `envelope_probe.py` |
+| "The steering-rate limit rejects 14.7%" | **Only below real speeds.** All of it came from 8 m/s. Over exiD's entry speeds (14–27 m/s) it rejects nothing. | `envelope_probe.py --sweep` |
+| "Replanning from the measured state is the honest choice" | **It breaks the planner.** The lagging car's curvature makes restarted quintics infeasible at low speed; fallbacks brake the car. Stitching fixed it. | `test_loop.py` |
+| "Longitudinal error integrates to metres" | **Decimetres, for the ego.** ≤ 0.5 m over a whole 7 s plan with the measured actuator. **Metres come from predicting the others**: 8.6 m at 5 s (95th pct). | `tracking_error_probe.py`, `exid_prediction.py` |
+| "IDM is the natural predictor" | **Constant velocity predicts better** at every horizon on exiD, as on highD in the literature. | `exid_prediction.py` |
+| "A lane change can be replanned from scratch each cycle" | **Time-inconsistent**: it is restarted forever and runs off exiD's shortest lanes. Finish-or-abandon fixed it (7/9 → 9/9). | `test_loop.py` |
+| "The week-3 path code is correct" | `slope_of`/`curvature_rate_of` returned 0 at the path's first point; invisible from rest, fatal when resuming. | `test_candidates.py` |
+| "Any cited steering actuator will do" | Autoware's (0.27 s + 0.24 s dead time) makes Stanley **unstable** at highway speed for every gain tried. | `margin_budget.py` notes |
+| "exiD's latVelocity is lateral speed across the lane" | **It is body-frame** (≈ 0 through lane changes). Lane-change durations are timed from position relative to the line being crossed. | `exid_extract.py` |
+| "IDM's five parameters can be fitted per vehicle" | **Not from steady highway following.** v0 trades against T, s0 is invisible; 84% of fits hit the box. | `idm_params.yaml` |
 | The plant and the linear lateral model are the same vehicle | **They were not.** The plant built tyre forces from the per-tyre stiffness (`Cf*alpha`) while `lateral.py` used the axle stiffness (`2*Cf*alpha`), so the plant ran at half its cornering stiffness: poles at −4.36 ± 3.20i instead of the lecture's −8.73 ± 4.29i. A margin measured off that plant would have been fitted to a vehicle that does not exist. | `test_plant_linearisation.py` |
 
 The stiffness bug is worth dwelling on, because of how it survived. Each module
@@ -527,22 +723,26 @@ pointer back here, so this table is the single place the plan lives.
 | | `search.py` | **done** | grid search, selection, fallback |
 | | `gap.py` | 6 | gap acceptance, inflated by the margin |
 | | `nlp.py` | 9 | arm D: direct multiple shooting through IPOPT |
-| `tracker` | `stanley.py` | 3 | lateral, with the speed-dependent softening term |
-| | `speed.py` | 3 | longitudinal PI, limits from `model/params.py` |
-| `sim` | `plant.py` | 3 | dynamic bicycle, 80 ms steering lag, noise, saturation |
-| | `loop.py` | 3 | the closed loop itself, and the latency stage |
-| | `logging.py` | 4 | per-frame CSV with config and git hash per row |
+| `tracker` | `stanley.py` | **done** | lateral, front axle, kinematic feed-forward, `k` by a stated rule |
+| | `speed.py` | **done** | feed-forward + PI, conditional anti-windup |
+| | `reference.py` | **done** | the plan as the tracker reads it: lateral by s, longitudinal by t |
+| `sim` | `plant.py` | **done** | dynamic bicycle 200 Hz, 0.2 s measured steering lag, optional dead time, slew limit, saturation, combined slip |
+| | `sensor.py` | **done** | pose noise: none / half / the freeway requirement |
+| | `latency.py` | **done** | counted work → delay, deterministic |
+| | `loop.py` | **done** | the closed loop, latency, stitching, deadline policy |
+| | `runlog.py` | 4 | per-frame CSV with config and git hash per row (`LoopLog` holds the data already) |
 | | `batch.py` | 4 | parallel scenario runner, built early on purpose |
-| `traffic` | `idm.py` | 5 | car following, parameters fitted from exiD |
-| | `yield.py` | 5 | anticipatory gap opening, courtesy per vehicle |
-| | `spawn.py` | 5 | initial placement across the three lanes |
+| `traffic` | `idm.py` | **done** (model) | the one IDM; the simulator that drives vehicles with it is week 5 |
+| | `calibrate.py` | **done** | spacing fit, follower replay, lane-change duration |
+| | `yield.py` | 5 | anticipatory gap opening, calibrated to exiD's 2.0% |
+| | `spawn.py` | 5 | initial placement across the three lanes, exiD ranges |
 | `funnel` | `library.py` | 6 | the plan library to track |
-| | `characterise.py` | 6 | open-loop tracking, collect deviation |
+| | `characterise.py` | **done** | one plan tracked to its end, deviation recorded |
 | | `fit.py` | 7 | quantile fit -> `funnel_map.yaml`, frozen |
 | | `apply.py` | 7 | inflate the ego footprint during gap checking |
 | | `validate.py` | 7 | exceedance rate on held-out trajectories |
-| `predict` | `rollout.py` | 6 | IDM forward simulation under perturbed parameters |
-| | `error.py` | 7 | measured prediction error by horizon |
+| `predict` | `rollout.py` | 6 | constant-velocity rollout of the mainline vehicles |
+| | `error.py` | **measured** | prediction error by horizon on exiD (`tools/exid_prediction.py`) |
 | `eval` | `rss.py` | 9 | safety distance and at-fault attribution |
 | | `outcomes.py` | 9 | the three-way outcome and the four regimes |
 | | `interaction.py` | 10 | induced behaviour and negotiation statistics |
@@ -558,5 +758,15 @@ pointer back here, so this table is the single place the plan lives.
 | Design-doc section numbers in code comments | Version tags unified to v6.0. Pre-v5 section numbers were **dropped, not guessed**: the old scheme (`Section 4` = week 1-2 gate) conflicts with the current one (`Sections 4-5` = evaluation). Re-add them from the v6.0 outline. |
 | Pass-criterion numbers | The code used to cite them (`S4`, `S5`, `S6`/`S7`) and two files disagreed on which number meant reproducibility. The numbers are now **out of the code entirely** — each place states the requirement instead. Numbering is the design doc's business. |
 | `a_max` / `a_min` are never checked | The envelope bounds acceleration only through the friction circle (7.85 m/s^2). A candidate accelerating at 5 m/s^2 passes despite `a_max = 4.0`. Decide whether to add a check. |
-| Scenario ranges | Entry speeds, traffic speeds, counts, remaining distance and densities are all invented. exiD replaces them — this is the largest block of unjustified numbers in the project. |
-| `mu = 0.8` and `tau_steer = 0.08 s` | Both deserve a sweep: `mu` scales every lateral limit, and `tau_steer` sets the tracking error the margin is measured from — the contribution itself. |
+| Scenario ranges | **Closed.** Every range is now exiD p5–p95 (`scenarios/manifest.yaml`, `config/constants.md` §4). |
+| `mu = 0.8` | Scales every lateral limit. Report the μ = 0.9 column too. |
+| `tau_steer` | **Closed:** 0.2 s, measured on a car (Costley et al. 2017). |
+| Delay-compensated tracker | With Autoware's actuator (0.24 s dead time) Stanley is unstable at highway speed. Needed only if that actuator is to be supported; standard remedy is to predict the state ahead by the known delay. |
+| Horizon vs lane-change duration | **Closed:** 7 s, covering the 6.3 s median lane change; 4–8 s measured. |
+| Which predictor the ego uses | **Decided:** constant velocity, measured better than IDM on exiD (§8). |
+| Margin = tracking + prediction | **Decided:** the contribution is stated as a measured margin of both (§6). Budget implemented (`make margin`); the week-7 fit fits both terms, prediction as a function of τ. |
+| Interaction regimes | The manifest's four regimes are labels without data-defined boundaries. Define them from exiD quantiles or drop them; no hand-made situations. |
+| Lane width | exiD lanes are 3.80 m (median); the road uses 3.5 m. Keep and say so, or move to 3.75 m and re-derive T_min (2.27 → 2.37 s). |
+| Tracker rate | The 50 Hz argument rests on LQR poles; the tracker is Stanley. Recompute with Stanley, or sweep 20/50/100 Hz in the loop. |
+| Planner rate | 10 Hz still rests on a slide the same lecture says is not a justification. The 5/10/20/40 Hz sweep is now runnable. |
+| Sensor error correlation | White noise at 50 Hz is the kind the actuator filters out best; a localiser's error is correlated. `Sensor(tau_corr=...)` exists; it needs a number. |

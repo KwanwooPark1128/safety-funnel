@@ -36,8 +36,15 @@ road:
 traffic:
   model: idm                # parameters fitted from exiD, see config/idm_params.yaml
   lane_change: false        # no MOBIL -- see note above; week 13 stretch
+  # MEASURED: in 13.8% of exiD merges the mainline vehicle beside-and-behind the
+  # merging car 4 s before the crossing changed lane between then and 1 s after
+  # it (config/exid_merge.yaml, yielding.courtesy_lane_change). Some of those
+  # were overtaking anyway, so this is an upper bound on courtesy lane changes
+  # -- the size of what "no MOBIL" leaves out, reported as a limit, not hidden.
   occupy_lanes: [0, 1, 2]
-  lane2_density: {min: 0.3, max: 0.9}
+  # Vehicles per km per lane, exiD mainline p5-p95 (was an invented 0.3-0.9
+  # "density" with no unit).
+  lane_density_veh_per_km: {min: 2.2, max: 10.7, median: 5.1}
 
   # ANTICIPATORY YIELDING. IDM alone is reflexive -- a vehicle brakes because
   # something appeared ahead, whether that is a merging car or a cardboard box.
@@ -48,7 +55,12 @@ traffic:
   #
   # Courtesy is HIDDEN from the ego: it sees behaviour, not intent.
   # Calibrated from exiD by asking whether a mainline vehicle decelerated
-  # BEFORE the merging vehicle entered its lane.
+  # BEFORE the merging vehicle entered its lane. MEASURED: rarely. The
+  # target-lane follower braked (< -0.5 m/s^2) in the 3 s before the crossing in
+  # 2.6% of merges, and in 2.0% while its own leader did not brake -- i.e.
+  # anticipatory yielding by braking is uncommon on these roads; a lane change
+  # out of the way (13.8%) is the more common courtesy. The yielding layer has
+  # to be calibrated to THAT, not to an assumed cooperative driver.
   yielding:
     enabled: true
     courtesy_per_vehicle: sampled_from_fitted_distribution
@@ -97,31 +109,54 @@ traffic:
 # feasible because a fast entry was sampled with little lane left. A scenario
 # that cannot be solved by any planner scores nothing and only inflates the
 # fallback rate.
+#
+# MEASURED ranges are exiD p5-p95 (config/exid_merge.yaml, 6,263 merges into
+# lanes that end, 93 recordings). They replaced invented ones on 2026-09-27;
+# the old values are kept in comments so the change is visible.
 randomise:
-  ego_initial_speed: {min: 8.0, max: 20.0, units: m/s}
-  mainline_speed: {min: 14.0, max: 24.0, units: m/s}
-  mainline_count: {min: 4, max: 8}
-  lane_remaining_at_start: {min: 120.0, max: 260.0, units: m}
-  gap_distribution: fitted_from_exid       # see config/idm_params.yaml
-  idm_params_per_vehicle: sampled_from_fitted_distribution
+  # Speed where merging cars first appear near the start of the acceleration
+  # lane. Was 8-20.
+  ego_initial_speed: {min: 14.4, max: 26.5, median: 21.3, units: m/s}
+  # Target-lane vehicles (leader and follower) at the crossing. Was 14-24.
+  # The whole mainline is faster (p5-p95 16.7-37.7 m/s): outer lanes run
+  # quicker, which matters once lanes 1 and 2 are populated.
+  mainline_speed: {min: 20.1, max: 30.6, median: 24.2, units: m/s}
+  # lane_density_veh_per_km x 3 lanes x 0.4 km of road: 2.6-12.8. Was 4-8.
+  mainline_count: {min: 3, max: 13}
+  # Length of acceleration lanes that end, 17 of them over 6 locations. Was
+  # 120-260. drop_at (260 m) stays above the p95 (249.5 m).
+  lane_remaining_at_start: {min: 71.0, max: 250.0, median: 185.0, units: m}
+  gap_distribution: fitted_from_exid       # config/exid_merge.yaml, accepted_gap
+  idm_params_per_vehicle: sampled_from_fitted_distribution   # config/idm_params.yaml
   mu: {nominal: 0.8}
 
 # Results are reported PER REGIME, not averaged. One scenario, four interaction
 # characters -- averaging them hides exactly the cases that carry information.
+#
+# OPEN: these are labels on scenarios SAMPLED FROM exiD, never hand-made
+# situations. Their boundaries have to come from the data too (e.g. density
+# quantiles of config/exid_merge.yaml; "cooperative" = the follower yielded,
+# which exiD puts at about 2% of merges) or the split is dropped. Until that is
+# decided no scenario is generated per regime.
 interaction_regimes:
   cooperative:   "someone opens a gap"
   uncooperative: "nobody yields; a natural gap must be found"
   dense:         "force in or stop"
   sparse:        "easy"
 
-# The ego predicts mainline vehicles with IDM. Giving it the traffic's own
-# parameters would mean it knows the future exactly, which no real system does.
-# It gets perturbed ones instead, with the spread taken from the fitted
-# population rather than chosen.
+# DECIDED 2026-09-27: the ego predicts mainline vehicles at CONSTANT VELOCITY.
+# Measured (config/prediction_error.yaml): on held-out exiD it beats the fitted
+# IDM at every horizon (95th pct at 5 s: 8.6 m vs 11.9 m), as the literature
+# found on highD. IDM stays as the model that DRIVES the traffic.
+#
+# This also settles the perfect-information worry the IDM plan was built
+# around: the ego never sees the traffic's parameters, because it does not use
+# a car-following model at all. Its error against the simulated traffic is
+# whatever constant velocity misses -- the same kind of error it has on exiD.
 prediction:
-  model: idm
+  model: constant_velocity
   ego_knows_true_parameters: false
-  parameter_spread: fitted_population_spread
+  error_budget: config/prediction_error.yaml   # measured, enters the margin
 
 feasibility_coupling:
   rule: >

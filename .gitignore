@@ -4,6 +4,13 @@ __pycache__/
 .venv/
 venv/
 
+# Raw datasets. The exiD licence forbids redistributing the data; only the
+# summary statistics tools/exid_extract.py writes into config/ are committed.
+data/
+*_tracks.csv
+*_tracksMeta.csv
+*_recordingMeta.csv
+
 # Batch output. Results are reproduced by `make reproduce`, not committed.
 # Summary tables and figures that go in the report are added explicitly.
 results/**

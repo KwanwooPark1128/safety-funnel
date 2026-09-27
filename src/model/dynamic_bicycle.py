@@ -3,7 +3,7 @@
     x = (X, Y, psi, vx, vy, r) [m, rad, m/s, rad/s]    u = (a, delta)
 
 One rung above the most detailed planning model, so every arm faces model error.
-`saturate` adds smooth tyre saturation, off by default. The 80 ms steering lag is
+`saturate` adds smooth tyre saturation, off by default. The steering lag is
 an actuator effect and lives in src/sim/. The 1/vx guard is smooth so the
 analytic Jacobians stay exact.
 """
@@ -12,6 +12,12 @@ from __future__ import annotations
 import casadi as ca
 
 from .base import VehicleModel
+
+# Lateral capacity never drops below this fraction of mu*Fz, so the tanh stays
+# well defined when a braking command is at the friction limit. The plant clips
+# |a| below mu*g before it gets here (src/sim/plant.py), so this is a numerical
+# guard, not a modelling choice.
+COMBINED_SLIP_FLOOR = 0.05
 
 
 class DynamicBicycle(VehicleModel):
@@ -45,10 +51,21 @@ class DynamicBicycle(VehicleModel):
             # Static AXLE loads, matching the axle forces above -- both sides of
             # the tanh are per axle. tanh gives a smooth, monotone, differentiable
             # approach to the friction limit instead of a kink at saturation.
+            #
+            # Combined slip, friction-circle form: braking or driving uses up
+            # grip the tyre then cannot spend sideways. The longitudinal force
+            # m*a is split between the axles in proportion to their static
+            # loads (our assumption; the slides do not model drive layout), so
+            # both axles lose the same fraction of lateral capacity,
+            # sqrt(1 - (a / mu g)^2). Without this the plant would corner at full
+            # grip while braking hard, and the planner's friction check would
+            # guard against something the "real" car never punishes.
             Fzf = p.m * p.g * p.lr / p.L
             Fzr = p.m * p.g * p.lf / p.L
-            Fyf_max = p.mu * Fzf
-            Fyr_max = p.mu * Fzr
+            used = (a / (p.mu * p.g)) ** 2
+            share = ca.sqrt(ca.fmax(1.0 - used, COMBINED_SLIP_FLOOR**2))
+            Fyf_max = p.mu * Fzf * share
+            Fyr_max = p.mu * Fzr * share
             Fyf = Fyf_max * ca.tanh(Fyf / Fyf_max)
             Fyr = Fyr_max * ca.tanh(Fyr / Fyr_max)
 

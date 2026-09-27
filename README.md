@@ -40,8 +40,27 @@ study task is the test suite"*):
 | 3 | `tests/test_eigenvalues.py` | `A(V)` structure, the 1/V scaling, closed- and open-loop time constants, Euler/RK4 stability limits |
 | 4 | `tests/test_jacobian.py` | Analytic Jacobians vs a 4th-order five-point stencil, to < 1e-10, for all three models |
 
-Current state: **118 passed, 0 skipped** for the whole suite; the four gate
-files above account for 39 of them.
+Current state: **226 passed, 0 skipped** for the whole suite (about 20 s; the
+closed-loop tests are most of it); the four gate files above account for 39 of
+them.
+
+## Closed loop and data
+
+```bash
+make tracking        # how far the car ends up from the plan, per noise level
+make margin          # margin budget: own tracking + prediction of other cars
+make horizon         # what a 4-8 s planning horizon costs and changes
+make sweep           # which envelope check rejects, over every scenario state
+make latency         # re-measure the planner's delay model (idle machine)
+make exid EXID_ROOT=/path/to/exiD        # regenerate config/ from the dataset
+make prediction EXID_ROOT=/path/to/exiD  # prediction error, held-out recordings
+```
+
+The exiD release is not in the repository and never will be: its licence
+forbids redistribution. `tools/exid_extract.py` reads it from wherever it was
+unpacked and writes only summary statistics and fitted parameters
+(`config/exid_merge.yaml`, `config/idm_params.yaml`). Nothing else needs the
+data, so `make reproduce` will run without it.
 
 ### Recovered lecture parameters
 
@@ -70,6 +89,9 @@ DESIGN_NOTES.md  why the code looks the way it does, and what was rejected
 
 config/    lecture_targets.yaml  numbers to reproduce from the course material
            constants.md          where every constant came from
+           exid_merge.yaml       GENERATED: merges, gaps, lane changes, traffic
+           idm_params.yaml       GENERATED: IDM fits and their held-out check
+           prediction_error.yaml GENERATED: how far off predictions of other cars are
            frozen_v1.yaml        the freeze record; not frozen yet
 scenarios/ manifest.yaml         splits, seeds and traffic modes, fixed early
 
@@ -78,17 +100,24 @@ src/model/    one CasADi expression graph per model; Jacobians, discretisers
 src/road/     reference curve + the lane-drop carriageway
 src/planner/  candidates (quintic path x quartic speed), the six-check
               envelope, the cost, and grid search with a declared fallback
-src/funnel/   the measured tracking-error margin           -- week 6-7
-src/tracker/  Stanley + PI                                 -- week 3
-src/sim/      plant, closed loop, latency, batch runner     -- week 3-4
-src/traffic/  IDM + anticipatory yielding                   -- week 5
+src/tracker/  Stanley + PI, and the plan as the tracker reads it
+src/sim/      plant (200 Hz + actuator), sensor noise, latency, closed loop
+src/traffic/  IDM, and fitting it to trajectories          -- simulator week 5
+src/funnel/   characterise.py: one plan tracked to its end -- fit week 6-7
 src/predict/  mainline prediction under perturbed params    -- week 6
 src/eval/     RSS, outcomes, interaction metrics, stats     -- week 9-12
 
-tools/     envelope_probe.py     which check rejects, and where
+tools/     envelope_probe.py     which check rejects, and where (--sweep: all)
+           tracking_error_probe.py  how far the car ends up from the plan
+           exid_extract.py       exiD -> config/, summary statistics only
+           exid_prediction.py    prediction error of target-lane cars, held out
+           margin_budget.py      own tracking + prediction, per horizon and epsilon
+           horizon_sweep.py      what 4-8 s of horizon cost and change
+           latency_calibrate.py  seconds per planner work unit
            tracker_rate_sweep.py the tau(V) curves behind the rate discussion
            calibrate_lecture.py  recovers Cf, Cr from the lecture tables
-tests/     the week 1-2 gate (39) plus the week-3 planner and road tests
+tests/     the week 1-2 gate (39), planner and road, plant, tracker, loop,
+           calibration
 ```
 
 ## Findings worth carrying into the report
@@ -113,16 +142,64 @@ The plant rate is comfortable: at the stiffest speed (2 m/s) the RK4 stability
 limit is 34.85 ms, so 200 Hz carries 6.97x margin — consistent with the lecture's
 own row showing 0.1 s diverging there.
 
-**`tools/envelope_probe.py`**, sweeping 936 states and 33,635 candidates:
+**`make sweep`**, 364 states (the dropping lane every 10 m, exiD entry speeds
+14–27 m/s), 11,016 candidates on the exiD-measured grid and the 7 s horizon:
 
 | Rejected by | Share | Where |
 |---|---|---|
-| road bounds | 57.9% | every speed, growing with it |
-| friction | 27.3% | 22–24 m/s only — the stop candidate |
-| steer rate | 14.7% | 8 m/s only — short `L = v*T` |
-| lateral acceleration | **0%** | never binds |
+| road bounds | **100%** | every speed — the lane ending |
+| friction, lateral acceleration, steer rate, curvature, speed | 0% | never |
 
-The lateral bound was predicted to do almost all the rejecting. It does none,
-though it stays the tightest check among the candidates that survive.
+Among survivors the constraint that would bite first is road bounds (76.7%),
+then lateral acceleration (22.8%). 63 states — within 30 m of the lane end at
+14–15 m/s — have no drivable candidate; the manifest's feasibility rule keeps
+them out of the sampled scenarios. (With the 4 s horizon friction did 30.7% of
+the rejecting: stopping in 4 s is harsh, in 7 s it is not. An earlier 12.3%
+"reversing" was a floating-point artefact — a stop profile ending at −1e-16 m/s
+— now fixed and pinned in `tests/test_envelope.py`.)
 
-`tests/test_eigenvalues.py` and `tests/test_envelope.py` pin all of this down.
+This replaces an earlier histogram (936 states, 8–24 m/s, the invented grid)
+in which the steering-rate check did 14.7% of the rejecting. All of that came
+from 8 m/s, below anything exiD shows merging cars doing. The old numbers were
+never regenerable — no tool in the tree produced them — which is why `--sweep`
+now exists.
+
+**`make tracking`** — one plan followed over its whole 7 s horizon, no
+replanning, with the steering lag measured on a car (0.2 s, Costley et al.
+2017) (results/tracking_error_probe.md):
+
+| noise | max lateral, p50 / p95 / max | max longitudinal, p50 / p95 / max |
+|---|---|---|
+| none | 0.101 / 0.422 / 0.425 m | 0.138 / 0.465 / 0.494 m |
+| large (Reid et al. freeway requirement) | 0.116 / 0.420 / 0.464 m | 0.140 / 0.471 / 0.500 m |
+
+Lateral error grows with speed (0.24 m at 14 m/s, 0.43 m at 26 m/s: the plant
+understeers and the kinematic feed-forward does not know). Sensor noise barely
+moves it, so the ego's own error is the car, not the measurement — and it is
+decimetres.
+
+**`make margin`** — the margin also has to cover where the OTHER cars will be.
+Prediction error measured on held-out exiD (`make prediction`,
+config/prediction_error.yaml), plus the ego's own tracking error, each at half
+of ε (results/margin_budget.md). Longitudinal margin at ε = 0.05:
+
+| τ | 1 s | 2 s | 3 s | 4 s | 5 s |
+|---|---|---|---|---|---|
+| margin | 0.59 m | 2.31 m | 4.70 m | 7.86 m | 11.66 m |
+
+exiD's accepted gaps are 9–11 m at p5 and 21–23 m at p25: over the seconds a
+merge takes, the margin is the size of the gaps it decides about. Constant
+velocity predicts better than the fitted IDM at every horizon.
+
+**`make horizon`** — 4 to 8 s on the nine exiD-quantile starts: every horizon
+merges 9/9 with no fallback; planning time 9.9 → 11.3 ms (results/horizon_sweep.md).
+The horizon is 7 s, to cover the 6.3 s median human lane change.
+
+**exiD** (93 recordings, 6,263 merges into lanes that end): acceleration lanes
+71–250 m; entry 14.4–26.5 m/s; human lane changes 4.1 / 6.3 / 8.9 s at p5 /
+p50 / p95 in quintic-equivalent duration; the target-lane follower braked in
+the 3 s before the crossing in only 2.6% of merges (2.0% with its own leader
+not braking). Full list in `config/constants.md` §4 and §5b.
+
+`tests/test_eigenvalues.py` and `tests/test_envelope.py` pin the lecture and
+envelope findings down; `tests/test_loop.py` pins the loop's.

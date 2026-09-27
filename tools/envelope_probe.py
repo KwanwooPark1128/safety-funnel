@@ -134,12 +134,73 @@ def probe(road: MergeRoad, env: Envelope, grid: CandidateGrid,
     return {"label": label, "n": len(cands), "survivors": len(survivors), "hist": hist}
 
 
+# The sweep covers the scenario as exiD measured it: entry speeds p5-p95
+# (14.4-26.5 m/s, config/exid_merge.yaml), every 10 m of the dropping lane.
+SWEEP_S = np.arange(0.0, 251.0, 10.0)
+SWEEP_V = np.arange(14.0, 27.1, 1.0)
+
+
+def sweep(road: MergeRoad, env: Envelope, grid: CandidateGrid) -> int:
+    """Every (s0, v0) on the grid above, from the centre of the dropping lane.
+
+    Counts the WORST constraint per rejected candidate (rejection_histogram), and
+    for survivors the tightest one -- the constraint that would bite first.
+    """
+    d0 = road.dropping.d_center
+    total = {c: 0 for c in CONSTRAINTS}
+    tight = {c: 0 for c in CONSTRAINTS}
+    by_speed: dict[int, dict[str, int]] = {}
+    n_cand = n_surv = 0
+    stuck = []
+    for v0 in SWEEP_V:
+        row = by_speed.setdefault(int(v0), {c: 0 for c in CONSTRAINTS})
+        for s0 in SWEEP_S:
+            cands = generate(road, s0=s0, d0=d0, v0=v0, acc0=0.0, v_ref=v0, grid=grid)
+            sampled = [c.sample(road, dt=0.02) for c in cands]
+            survivors, verdicts = env.filter(sampled)
+            n_cand += len(cands)
+            n_surv += len(survivors)
+            if not survivors:
+                stuck.append((s0, v0))
+            for k, n in rejection_histogram(verdicts).items():
+                total[k] += n
+                row[k] += n
+            for v in verdicts:
+                if v.feasible:
+                    tight[v.binding] += 1
+
+    n_states = SWEEP_S.size * SWEEP_V.size
+    n_rej = sum(total.values())
+    print(BAR)
+    print(f"SWEEP  {n_states} states (s0 every 10 m to {SWEEP_S[-1]:.0f}, v0 "
+          f"{SWEEP_V[0]:.0f}-{SWEEP_V[-1]:.0f} m/s), {n_cand} candidates, "
+          f"{n_surv} drivable")
+    print(BAR)
+    print(f"\n  Rejected {n_rej}; the worst constraint in each:")
+    for name, n in sorted(total.items(), key=lambda kv: -kv[1]):
+        speeds = [v for v, r in by_speed.items() if r[name]]
+        where = f"{min(speeds)}-{max(speeds)} m/s" if speeds else "never"
+        print(f"    {100.0 * n / max(n_rej, 1):5.1f}%  {PLAIN[name]:<48s} {where}")
+    print(f"\n  Among the {n_surv} survivors, the constraint that would bite first:")
+    for name, n in sorted(tight.items(), key=lambda kv: -kv[1]):
+        if n:
+            print(f"    {100.0 * n / max(n_surv, 1):5.1f}%  {PLAIN[name]}")
+    if stuck:
+        print(f"\n  {len(stuck)} states have NO drivable candidate, e.g. "
+              + ", ".join(f"s0={s:.0f} m at {v:.0f} m/s" for s, v in stuck[:4]))
+    else:
+        print("\n  Every state has at least one drivable candidate.")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--drop", type=float, default=None,
                     help="move the lane drop to this arc length [m]")
     ap.add_argument("--bend", type=float, default=None, metavar="R",
                     help="add a bend of this radius [m]; highway geometry wants R >= 400")
+    ap.add_argument("--sweep", action="store_true",
+                    help="the full state sweep behind the numbers in README.md")
     args = ap.parse_args()
 
     segments = None
@@ -148,6 +209,8 @@ def main() -> int:
     road = MergeRoad(drop_at=args.drop if args.drop else 260.0, segments=segments)
     env = Envelope(P, road)
     grid = CandidateGrid()
+    if args.sweep:
+        return sweep(road, env, grid)
 
     arc = next((seg for seg in road.curve.segments if seg.radius is not None), None)
 

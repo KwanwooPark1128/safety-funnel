@@ -31,10 +31,20 @@ funnel:
 # Normalisation happens before weighting, so these read as relative importance
 # (src/planner/cost.py).
 planner:
-  horizon_s: 4.0
+  # Covers the longest manoeuvre on the grid, the 6.3 s median human lane change
+  # (Lecture 2/3 p.30). Was 4.0, justified only by a slide example.
+  horizon_s: 7.0
   rate_hz: 10.0
   method: grid                 # cem lands week 7; one iteration reproduces grid
   weights: {merge: 4.0, speed: 1.0, comfort: 1.0, time: 0.5}
+  # MEASURED rungs (exiD, config/exid_merge.yaml); src/planner/candidates.py.
+  transition_times_s: [2.5, 4.1, 6.3]      # floor+margin / exiD p5 / exiD p50
+  speed_offsets_mps: [-7.2, -2.7, -0.8, 0.9, 3.7]   # exiD p5..p95 of ego - leader
+  # Trajectory stitching, Apollo defaults (src/sim/loop.py). A lane change in
+  # progress is finished on its original schedule or abandoned, never restarted
+  # (candidates.generate, carry).
+  stitch: {lateral_m: 0.5, longitudinal_m: 2.5}
+  commit_to_lane_change: true
 
 # --- tracker (week 3) ---
 # DECIDED: Stanley + PI, 50 Hz (src/tracker/__init__.py). Stanley won on
@@ -46,25 +56,46 @@ planner:
 tracker:
   kind: stanley_pi
   rate_hz: 50.0
-  low_speed_switch_mps: 5.0
+  # k: largest on {0.5..3} with <= 5% overshoot from a 1 m offset, 8-24 m/s,
+  # through the plant (tests/test_tracker.py). 1.0 with the measured 0.2 s
+  # actuator (2.0 under the old uncited 80 ms). k_soft keeps low speed finite;
+  # the 5 m/s low-speed switch was dropped: runs below 5 m/s are voided anyway.
+  stanley: {k: 1.0, k_soft_mps: 1.0, feedforward: kinematic}
+  speed_pi: {kp: 1.0, ki: 0.2}
   Q: [[1.0, 0.0, 0.0, 0.0],
       [0.0, 0.0, 0.0, 0.0],
       [0.0, 0.0, 1.0, 0.0],
       [0.0, 0.0, 0.0, 0.0]]
   R: [[1.0]]
 
-# --- plant (week 1-2, done) ---
+# --- plant (src/sim/plant.py) ---
 plant:
   model: dynamic_bicycle
   rate_hz: 200.0
   integrator: rk4
-  steering_lag_s: 0.08
-  tyre_saturation: true
-  measurement_noise: null
+  # MEASURED on a production car: Costley et al., arXiv:1708.07771 (2017), Ford
+  # Focus Electric, first-order fit to step responses. Second cited setting,
+  # reported alongside: Autoware simple_planning_simulator default, 0.27 s lag
+  # + 0.24 s dead time. Not swept over invented values.
+  steering_lag_s: 0.2
+  steering_dead_time_s: 0.0
+  steer_rate_limit: true       # delta_rate_max, same as the planner's envelope
+  tyre_saturation: true        # tanh to mu*Fz, with friction-circle combined slip
 
-# --- latency injection (week 3) ---
-# Quantised, not wall-clock: reproducibility demands the same result on another
-# machine, and raw wall-clock timing cannot deliver that.
+# --- sensor (src/sim/sensor.py) ---
+# Pose noise only. "large" = Reid et al. 2019 freeway 95% bounds / 1.96;
+# "small" = half. Swept, all three reported; "none" is the idealised reference.
+measurement_noise:
+  levels: [none, small, large]
+  large_sigma: {lateral_m: 0.102, longitudinal_m: 0.245, heading_deg: 0.260}
+  correlation_time_s: 0.0      # white; an open item
+
+# --- latency injection (src/sim/latency.py) ---
+# Deterministic, not wall-clock: delay = work_units * seconds_per_work_unit,
+# rounded up to plant ticks. Wall-clock is logged; p99 is what the report quotes.
 latency:
-  mode: quantised
-  deadline_miss_policy: hold_previous_then_decelerate
+  mode: work
+  # delay = fixed + work * per_unit; tools/latency_calibrate.py, reference machine, idle
+  seconds_fixed: 2.689e-3
+  seconds_per_work_unit: 4.905e-7
+  deadline_miss_policy: hold_previous_then_fallback_below_1s_horizon

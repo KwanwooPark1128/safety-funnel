@@ -8,6 +8,7 @@ in this repository is listed here with its provenance. Four categories:
 | **LECTURE** | Stated in the course slides. Citable, not ours to change. |
 | **DERIVED** | Follows by arithmetic from other entries. Not an independent choice. |
 | **REFERENCE** | Standard engineering value, defensible against the literature. |
+| **MEASURED** | Taken from data: exiD (`config/exid_merge.yaml`, `config/idm_params.yaml`, both written by `tools/exid_extract.py`) or a timing run. |
 | **CHOSEN** | We picked it. Needs a reason, a measurement, or a sweep. |
 
 A **CHOSEN** entry is not automatically wrong — but it is automatically
@@ -27,11 +28,12 @@ answer. The last column says what turns each one into evidence.
 | `length` | 4.5 m | LECTURE | Lecture 2/3, integrator-convergence slide: "The vehicle is 4.5 m long" | — |
 | `mu` | 0.8 | **CHOSEN** | The lecture's validity-envelope slide uses μ = 0.9, giving 4.4 m/s². We run 0.8 (wet-inclusive), giving 3.92. Deliberate and stated, but it is our number, and it scales every lateral limit in the project | Report the μ = 0.9 column alongside; the ordering of arms must not depend on it |
 | `delta_max` | 0.55 rad (31.5°) | REFERENCE | Passenger-car road-wheel steer limit is typically 30–35° | Cite Rajamani Ch. 2 in the report |
-| `a_max` | 4.0 m/s² | REFERENCE | Comfortable maximum acceleration | Cite; check against exiD accelerations |
+| `a_max` | 4.0 m/s² | REFERENCE | Comfortable maximum acceleration | **Checked against exiD:** merging cars in the acceleration lane reach 1.29 m/s² at p95 and 1.72 at p99; the mainline 0.55 at p95. 4.0 is a limit nobody on these roads approaches, so it constrains nothing; the planner's own target speeds do. Still cite it |
 | `a_min` | −8.0 m/s² | REFERENCE | Emergency braking on dry tarmac, consistent with μg = 7.85 | — |
-| `tau_steer` | 0.08 s | REFERENCE | First-order steering actuator lag, in the usual 50–150 ms band | Cite; it sets the tracking error the margin measures, so it matters |
+| `tau_steer` | 0.2 s | **MEASURED** (literature) | Was an uncited 0.08 s. Costley, Kunz, Gerdes & Sharma, arXiv:1708.07771 (2017): a production 2013 Ford Focus Electric, step inputs at 5–25 mph fitted with a first-order model, τ = 0.2 s chosen for typical operation | The only other value found with a source is Autoware's simulator default (0.27 s lag + 0.24 s dead time, `steer_time_constant` / `steer_time_delay`; no vehicle stated). It is run **alongside** as the second cited setting (`STEERING_AUTOWARE_SIM`), not swept over invented values |
+| `steer_dead_time` | 0 s | from the same source | Costley 2017 fits no dead time | Autoware's 0.24 s is the reported alternative |
 | `width` | 1.8 m | REFERENCE | Passenger-car width | — |
-| `v_max_abs` | 30 m/s | **CHOSEN** | A guard, not a physical limit. Scenario speeds top out at 24 | Harmless: it never binds. Keep as a guard and say so |
+| `v_max_abs` | 40 m/s | **CHOSEN**, informed | A guard, not a physical limit. Was 30; exiD's mainline runs at 37.7 m/s at p95, so 30 would have rejected real traffic speeds | Keep as a guard and say so |
 | `delta_rate_max` | 0.5 rad/s | **CHOSEN** | Derived from a steering-wheel rate of 400–600 °/s through a ~16:1 ratio, which lands at 0.44–0.65 rad/s. The midpoint is ours | Measured: it causes 14.7% of all rejections and is the *only* check that rejects at 8 m/s, where L = v·T is short and the curvature rate is highest. Not a spare constraint. Sweep it |
 | `v_eps` | 0.5 m/s | **CHOSEN** | Numerical floor inside 1/v terms | Never reached: operating range starts at 8 m/s |
 | `a_lat_max` | 3.92 m/s² | DERIVED | 0.5·μ·g. The 0.5μg *rule* is LECTURE ("A Practical Validity Envelope", after Polack et al. IEEE IV 2017); the μ in it is ours | — |
@@ -46,46 +48,70 @@ answer. The last column says what turns each one into evidence.
 | `ds` sampling | 0.25 m | **CHOSEN**, justified | Accuracy against the true arc is the chord sagitta ds²/(8R) = 5×10⁻⁵ m at R = 150 m — three orders below anything measured | Adequate; the justification is in the docstring |
 | `OFFSET_REGULARITY_FLOOR` | 0.7 | **CHOSEN** | A build-time guard on 1 − κd. The value is arbitrary; only its existence matters | Never binds on a straight road. Keep as a tripwire |
 | road shape | straight | CHOSEN, corrected | Was a 150 m bend, removed: not highway geometry (0.33 g) and it made some states infeasible. Curvature is opt-in at R ≥ 400 m | If a bend is ever added, cite highway design minimum radius |
-| `lane_width` | 3.5 m | REFERENCE | Standard highway lane | Verify against the exiD maps |
+| `lane_width` | 3.5 m | REFERENCE | Standard highway lane | **Checked against exiD: it is narrower than measured.** Mainline lanes are 3.80 m at the median (p5–p95 3.43–4.14). A 3.8 m lane change needs 3.8/3.5 = 1.09× the cornering, so T_min rises from 2.27 to 2.37 s — still under the 2.5 s rung. Open decision: keep 3.5 (and say the scenario is slightly easier than exiD) or move to 3.75 and re-derive the §6 numbers |
 | `n_through` | 3 | **CHOSEN** | Needs to be ≥ 2 so a lane-1 vehicle cannot courtesy-shift left, which is what makes longitudinal-only IDM honest. 3 is not derived | Costs nothing now that candidates are adjacent-only. State the reason for ≥ 2 |
 | road `length` | 400 m | **CHOSEN** | Long enough to contain the merge plus run-out | Harmless |
-| `drop_at` | 260 m | **CHOSEN** | **Sets the difficulty of the whole scenario.** Not derived from anything | Measure real acceleration-lane lengths from exiD and use that distribution |
+| `drop_at` | 260 m | CHOSEN, **now covered by data** | Sets the difficulty of the whole scenario. exiD acceleration lanes that end are 71–250 m long (p5–p95, 17 lanes, 6 locations), so the difficulty now comes from where the ego STARTS (`lane_remaining_at_start`, sampled from that distribution) and 260 m only has to exceed the p95 | — |
 
 ## 3. Planner grid — `src/planner/candidates.py`
 
 | Constant | Value | Tag | Provenance | To harden |
 |---|---|---|---|---|
 | `transition_times[0]` | 2.5 s | DERIVED (loosely) | The minimum feasible duration is T_min = √((10/√3)·w/a_lat_max) = **2.27 s** — exact given the quintic, the lane width and the lateral bound. 2.5 s is that floor plus margin | Sound. State T_min in the report |
-| `transition_times[1:]` | 3.5, 5.0 s | **CHOSEN** | "Ordinary" and "relaxed". No basis | **Measure real lane-change durations in exiD** and place the rungs on that distribution |
-| `speed_offsets` | −4, −2, 0, +2 m/s | **CHOSEN** | No basis at all | Derive from the exiD speed-difference distribution at merges |
-| `horizon` | 4.0 s | LECTURE | Lecture 1 slide 16 states the reference formulation as "discretized at 10 Hz over a 4 s horizon" | Cite the slide; a sweep is still worth one figure |
+| `transition_times[1:]` | 4.1, 6.3 s | **MEASURED** | Was 3.5, 5.0 (no basis). Now the p5 and p50 of exiD's quintic-equivalent lane-change duration over 2,253 active merges: the measured 10%-of-peak window divided by 0.8269, the same window's fraction of a quintic (`src/traffic/calibrate.py`). The p95, 8.9 s, is left out | — |
+| `speed_offsets` | −7.2, −2.7, −0.8, +0.9, +3.7 m/s | **MEASURED** | Was −4, −2, 0, +2 (no basis). Now the p5 / p25 / p50 / p75 / p95 of (ego − target-lane leader) speed at the crossing, exiD. Five rungs instead of four | — |
+| `horizon` | 7.0 s | DERIVED from a measurement | Was 4.0 s, whose only basis was a slide example. Lecture 2/3 p.30: "the horizon must cover the manoeuvre"; the longest manoeuvre on the grid is exiD's median lane change, 6.3 s, so 7 s covers it. Cost and effect over 4–8 s: `results/horizon_sweep.md` | — |
 | `v_floor` | 5.0 m/s | **CHOSEN** | Keeps L = v·T from collapsing at a crawl | Below the 8 m/s operating range, so it never binds |
 | collision-check `dt` | 0.02 s | **CHOSEN** | Finer than the 0.1 s planning grid, per the lecture's "constraints hold at the nodes" remedy. The factor of 5 is ours | Report the residual inter-sample gap in metres and fold it into the tightening δ |
 
 ## 4. Scenario sampling — `scenarios/manifest.yaml`
 
-Every range here is **CHOSEN** and every one of them shapes how hard the task is.
-This is the weakest block in the repository.
+This used to be the weakest block in the repository: every range was invented.
+Every one is now **MEASURED** from exiD (p5–p95; `config/exid_merge.yaml`,
+6,263 merges into lanes that end, 93 recordings).
 
-| Range | Value | To harden |
-|---|---|---|
-| `ego_initial_speed` | 8–20 m/s | Measure from exiD acceleration-lane entries |
-| `mainline_speed` | 14–24 m/s | Measure from exiD mainline traffic |
-| `mainline_count` | 4–8 | Derive from the measured density |
-| `lane_remaining_at_start` | 120–260 m | Measure real acceleration-lane geometry |
-| `lane2_density` | 0.3–0.9 | Measure |
-| `gap_distribution` | "fitted from exiD" | Already the plan — this one is right |
+| Range | Was (invented) | Now (exiD p5–p95) | What was measured |
+|---|---|---|---|
+| `ego_initial_speed` | 8–20 m/s | **14.4–26.5 m/s** | speed where a merging car first appears near the start of its acceleration lane |
+| `mainline_speed` | 14–24 m/s | **20.1–30.6 m/s** | target-lane leader and follower at the crossing. Whole mainline: 16.7–37.7 |
+| `mainline_count` | 4–8 | **3–13** | lane density 2.2–10.7 veh/km/lane × 3 lanes × 0.4 km |
+| `lane_remaining_at_start` | 120–260 m | **71–250 m** | length of the 17 acceleration lanes that end |
+| `lane2_density` | 0.3–0.9 (no unit) | **2.2–10.7 veh/km/lane** | renamed `lane_density_veh_per_km` |
+| `gap_distribution` | "fitted from exiD" | lead 9.1–160 m, rear 10.7–215 m, total 33–286 m | bumper to bumper, target lane, at the crossing |
+
+What this changes. The old speed range (8–20) sat mostly BELOW real merges,
+and 8 m/s was the only place the steering-rate check ever rejected anything
+(14.7% of all rejections). Over the measured range it rejects none — see the
+sweep in `README.md`.
 
 ## 5. Rates and splits
 
 | Constant | Value | Tag | Provenance |
 |---|---|---|---|
 | plant 200 Hz | 5 ms | DERIVED | RK4 stability limit is 2.785/79.9 = 34.85 ms at V = 2 m/s from the lecture's eigenvalue table; 5 ms is 6.97× margin |
-| planner 10 Hz | 0.1 s | LECTURE | Lecture 1 slide 16, and inside Lecture 2/3's stated 10–20 Hz band for behaviour and motion planning |
-| tracker 50 Hz | 20 ms | LECTURE (band) | Inside Lecture 2/3's stated 50–100 Hz band. The exact value is confirmed by a measured rate sweep |
+| planner 10 Hz | 0.1 s | LECTURE, **weak** | Lecture 1 slide 16 (an example problem, "10 Hz over a 4 s horizon") and inside Lecture 2/3's 10–20 Hz band. The same slide (p.30) says "10 Hz because the last paper used 10 Hz is not a justification": the 5/10/20/40 Hz sweep, now runnable in the loop, is still owed |
+| tracker 50 Hz | 20 ms | LECTURE (band) | Inside Lecture 2/3's stated 50–100 Hz band. `tools/tracker_rate_sweep.py` puts the worst need at 41.7 Hz — but for LQR closed-loop poles, and the tracker is Stanley. Redo with Stanley's poles or a 20/50/100 Hz loop sweep |
 | held-out `n` | 300 | **CHOSEN**, justified | At a 2% collision rate the standard error is √(0.02·0.98/300) = 0.81%, giving ±1.6 pp at 95%. That is the calculation behind not judging on collision rate alone |
 | design `n` | 250 | **CHOSEN** | No basis |
 | funnel hold-out `n` | 60 | **CHOSEN** | No basis |
+
+## 5b. Closed loop, sensor, latency, traffic — `src/sim/`, `src/tracker/`, `src/traffic/`
+
+| Constant | Value | Tag | Provenance | To harden |
+|---|---|---|---|---|
+| Stanley `k` | 1.0 | **CHOSEN** by a stated rule | Largest on {0.5, 1, 1.5, 2, 2.25, 2.5, 3} whose recovery from a 1 m offset overshoots ≤ 5% at 8, 16 and 24 m/s through the plant. With the measured 0.2 s actuator 1.0 gives 0.1%, 1.5 gives 6.0% (with the old 80 ms the rule gave 2.0). Pinned in `tests/test_tracker.py` | The 5% is ours |
+| Stanley `k_soft` | 1.0 m/s | **CHOSEN** | Keeps the gain finite at low speed (Thrun et al. 2006). Irrelevant above 14 m/s | — |
+| speed PI `kp`, `ki` | 1.0 /s, 0.2 /s² | **CHOSEN** | ~1 s speed time constant; the feed-forward carries the plan | Sweep if the longitudinal margin turns out to dominate |
+| stitch thresholds | 0.5 m lateral, 2.5 m longitudinal | REFERENCE | Apollo `planning_gflags.cc`: `replan_lateral_distance_threshold`, `replan_longitudinal_distance_threshold` | — |
+| `min_horizon_left` | 1.0 s | **CHOSEN** | Deadline-miss policy declared in advance: fall back when the held plan has less than this left | — |
+| sensor noise, "large" | σ 0.102 m lat, 0.245 m lon, 0.26° | REFERENCE | Reid et al., SAE Int. J. CAV 2019: freeway 95% bounds 0.20 m / 0.48 m / 0.51°, divided by 1.96. A localiser exactly at the requirement | Pose only, white. Correlation time is an open item |
+| sensor noise, "small" | half of "large" | **CHOSEN** | The midpoint between none and the requirement | — |
+| combined slip split | longitudinal force shared in proportion to static axle load | **CHOSEN** | The slides do not model drive layout; this gives both axles the same friction-circle reduction `sqrt(1 − (a/μg)²)` | — |
+| latency model | 2.689 ms + 0.4905 µs per work unit | **MEASURED** | `tools/latency_calibrate.py`, reference machine idle, affine least squares over 120 plans at the 4 s and 7 s horizons (residual p95 2.86 ms). Affine because a fixed cost dominates: from 4 to 7 s the work grows 75% and the planning time 6%. Planning takes 7.4 ms median, 16.1 ms p99 | Re-measure if the planner's inner loop changes |
+| IDM `v0` | per vehicle | **MEASURED** | Free-driving speed (no leader within 5 s): exiD p5–p95 19.7–39.8 m/s. A follower gets the median of the free speeds above its own maximum | — |
+| IDM `T`, `a`, `b` | median 0.76 s, 0.70 m/s², 2.29 m/s² | **MEASURED** | 15,924 following segments, spacing objective, weak prior on Treiber 2000. 15/12/21% of fits end on the search box. On 4,043 held-out segments the fit halves the literature default's replay error (median ADE 7.07 → 3.32 m) | T = 0.76 s is short; it is what exiD drivers do |
+| IDM `s0` | 2.0 m | REFERENCE | Treiber 2000. Not identifiable: exiD's mainline hardly stops | — |
+| prediction error of other cars | 95th pct, constant velocity: 0.39 / 3.24 / 8.56 / 16.11 m at 1 / 3 / 5 / 7 s | **MEASURED** | `tools/exid_prediction.py`: 15,717 prediction starts on target-lane vehicles, held-out recordings only (`config/prediction_error.yaml`). The fitted IDM predicts WORSE at every horizon (11.93 m at 5 s), as Bhattacharyya et al. 2020 also found on highD (RMSE at 5 s: constant speed 2.42 m, IDM 8.02 m). Our constant-velocity RMSE at 5 s, 3.86 m, sits between highD's 2.42 and NGSIM's 6.68 (Deo & Trivedi 2018) | **Decided:** the ego predicts at constant velocity; IDM only drives the traffic |
 
 ---
 
@@ -155,23 +181,31 @@ time. Put `10/sqrt(3)` in a footnote.
 **The vehicle is well grounded.** Almost every parameter is from the lecture,
 recovered from the lecture, or a standard reference value.
 
-**The scenario is not.** Entry speeds, traffic speeds, counts, remaining lane
-distance and densities are all invented. So are two of the three lane-change
-durations and all four speed offsets.
+**The scenario now is too.** Until 2026-09-27 the entry speeds, traffic speeds,
+counts, remaining lane distance and densities were invented, as were two of the
+three lane-change durations and all four speed offsets. All of them are now
+exiD measurements (§3, §4), and so is the traffic model (§5b).
 
-Those are exactly the quantities **exiD can replace with measurements**, which
-is a second reason the dataset request is urgent: it is not only about
-calibrating IDM, it is about removing the largest block of unjustified numbers
-in the project. Until then they stay declared as assumptions rather than
-presented as design.
+**What the data changed, beyond the numbers:**
 
-**Two numbers deserve a sweep regardless**, because results could plausibly turn
-on them:
+- The old speed range sat mostly below real merges. 8 m/s was the only place
+  the steering-rate check ever rejected anything; over exiD's range it rejects
+  nothing.
+- Real drivers take 6.3 s (median) to change lane, longer than the old 4 s
+  horizon — which is why the horizon is now 7 s.
+- The other cars' positions are the big uncertainty: constant velocity is off
+  by 8.6 m at the 95th percentile after 5 s, the ego's own tracking by under
+  0.5 m. And constant velocity beats the fitted IDM as a predictor.
+- Anticipatory braking for a merging car is rare (2.0% of merges); moving over
+  a lane is commoner (≤ 13.8%). The yielding layer must be calibrated to that.
+- exiD lanes are 3.8 m, not 3.5 m (§2, open decision).
 
-- `mu` = 0.8 — scales every lateral limit. Report the μ = 0.9 column too; the
-  ordering of the arms must not depend on which one we use.
-- `tau_steer` = 0.08 s — sets the tracking error the margin is measured from,
-  which is the contribution itself.
+**One number still deserves a sweep**, because results could plausibly turn on
+it: `mu` = 0.8 scales every lateral limit. Report the μ = 0.9 column too; the
+ordering of the arms must not depend on which one we use.
+
+`tau_steer` no longer needs one: it is now a measurement on a car (0.2 s),
+and the only other sourced value is reported, not interpolated between (§1).
 
 **One correction already made.** The candidate grid was `(40, 60, 80)` m, chosen
 by eye. Fixing a distance was wrong: the constraint is a duration, and a distance

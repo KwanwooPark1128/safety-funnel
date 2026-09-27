@@ -33,6 +33,9 @@ ROAD_BOUNDS = "road_bounds"
 
 CONSTRAINTS = (CURVATURE, LATERAL_ACCEL, FRICTION, STEER_RATE, SPEED_RANGE, ROAD_BOUNDS)
 
+# Speeds above -1 mm/s are rounding, not reversing. Numerical, not a choice.
+REVERSING_TOL = 1e-3  # m/s
+
 
 @dataclass(frozen=True)
 class Verdict:
@@ -90,11 +93,14 @@ class Envelope:
         # that overshoots the cap is a generation error we would rather see than
         # silently drive. Scale the negative side by the cap so the margin stays
         # comparable with the others.
+        # A profile that stops ends at v = 0 exactly in theory and at -1e-16 in
+        # floating point; without the tolerance every stop candidate was
+        # "reversing" (measured: 12.3% of all rejections at the 7 s horizon).
         v_min = float(np.min(sam.v))
         v_peak = float(np.max(sam.v))
         m[SPEED_RANGE] = min(
             _margin(v_peak, self.v_max_abs),
-            v_min / self.v_max_abs if v_min < 0.0 else 1.0,
+            v_min / self.v_max_abs if v_min < -REVERSING_TOL else 1.0,
         )
 
         m[ROAD_BOUNDS] = self._road_margin(sam)

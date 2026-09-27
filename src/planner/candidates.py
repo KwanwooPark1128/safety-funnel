@@ -18,6 +18,10 @@ import numpy as np
 
 from ..road.road import Lane, MergeRoad
 
+# Below this remaining length a lane change is as good as finished; the rungs
+# (which hold the target lane) take over. Numerical, not a design choice.
+CARRY_MIN_LENGTH = 1.0  # m
+
 
 # --------------------------------------------------------------------- #
 # Closed-form coefficient solves
@@ -93,15 +97,20 @@ class PathCandidate:
     def d_of(self, s):
         return _poly(self.coeffs, self._u(s))
 
+    # The start point belongs to the path: u >= 0, not u > 0. With u > 0 the
+    # first sample reported zero slope and curvature, harmless for a lane change
+    # from rest but not for one resumed mid-way, whose first sample then showed a
+    # curvature step that is not there -- and the steering-rate check rejected
+    # the very lane change it had accepted 0.1 s earlier (tests/test_candidates.py).
     def slope_of(self, s):
         """dd/ds -- zero once the transition is complete."""
         u = np.asarray(s, dtype=float) - self.s0
-        return np.where((u > 0.0) & (u < self.L), _poly(self.coeffs, self._u(s), 1), 0.0)
+        return np.where((u >= 0.0) & (u < self.L), _poly(self.coeffs, self._u(s), 1), 0.0)
 
     def curvature_rate_of(self, s):
         """d2d/ds2 -- zero once the transition is complete."""
         u = np.asarray(s, dtype=float) - self.s0
-        return np.where((u > 0.0) & (u < self.L), _poly(self.coeffs, self._u(s), 2), 0.0)
+        return np.where((u >= 0.0) & (u < self.L), _poly(self.coeffs, self._u(s), 2), 0.0)
 
     def curvature(self, s, road: MergeRoad):
         """Curvature actually driven, exact for piecewise-constant road curvature."""
@@ -252,9 +261,21 @@ class CandidateGrid:
     v_floor           speed floor used to turn a duration into a distance
     """
 
-    transition_times: tuple[float, ...] = (2.5, 3.5, 5.0)
-    speed_offsets: tuple[float, ...] = (-4.0, -2.0, 0.0, 2.0)
-    horizon: float = 4.0
+    # Rungs on MEASURED distributions (config/exid_merge.yaml, 2,253 active
+    # merges into lanes that end). 2.5 s is the physical floor plus margin
+    # (T_min = 2.27 s, config/constants.md); 4.1 s is the brisk end of real
+    # drivers (p5 of the quintic-equivalent duration) and 6.3 s the typical one
+    # (p50). The p95, 8.9 s, is left out: it would not fit most acceleration
+    # lanes, and no horizon the planner can afford would cover it.
+    transition_times: tuple[float, ...] = (2.5, 4.1, 6.3)
+    # p5 / p25 / p50 / p75 / p95 of (ego - target-lane leader) speed at the
+    # crossing, exiD, rounded to 0.1 m/s. Relative to the reference speed, which
+    # with traffic is the target lane's.
+    speed_offsets: tuple[float, ...] = (-7.2, -2.7, -0.8, 0.9, 3.7)
+    # The horizon must cover the manoeuvre (Lecture 2/3 p.30), and the longest
+    # manoeuvre on the grid is the 6.3 s lane change real drivers take. 7 s holds
+    # it with margin; tools/horizon_sweep.py measures what 4-8 s cost and change.
+    horizon: float = 7.0
     include_stop: bool = True
 
     # Speed floor used to turn a duration into a distance. Below this the ego is
@@ -283,8 +304,26 @@ def generate(
     ddd0: float = 0.0,
     v_ref: float = 20.0,
     grid: CandidateGrid | None = None,
+    carry: tuple[Lane, float] | None = None,
 ) -> list[Candidate]:
-    """Every (path, speed) pair geometrically available from this state."""
+    """Every (path, speed) pair geometrically available from this state.
+
+    `carry` = (target lane, remaining length) of a lane change already under
+    way. Toward that lane the grid's rungs are REPLACED by the one path they
+    cannot express: finish what was started, at the same end point.
+
+    Why replaced, not added. Rung durations count from now. Offered afresh
+    every cycle, a 2.5 s lane change begun 0.2 s ago competes with a new 2.5 s
+    one from here -- which always looks gentler, so the planner takes it, and
+    the lane change is restarted every 0.1 s and never finished. Measured: on
+    exiD's shortest acceleration lanes (71 m, p5) that ran every start off the
+    end of the lane. A manoeuvre's duration is fixed when it begins; afterwards
+    it is finished on schedule or abandoned (the rungs to the other lanes stay).
+    That is what makes replanning time-consistent (Bellman's principle: the
+    tail of the plan being executed must still be on offer). A quintic is fixed
+    by its six boundary conditions, so from a state stitched exactly off that
+    plan this path IS the rest of it.
+    """
     grid = grid or CandidateGrid()
 
     # Adjacent lanes only: two lanes over is two manoeuvres with two gaps.
@@ -294,8 +333,12 @@ def generate(
         if abs(lane.index - here.index) <= 1 and bool(np.all(lane.exists_at(s0)))
     ]
 
+    committed = carry[0] if carry is not None and carry[1] > CARRY_MIN_LENGTH else None
+
     paths: list[PathCandidate] = []
     for lane in lanes:
+        if lane == committed:
+            continue
         for L in grid.lengths_at(v0):
             # A lane change must complete while the lane we are leaving still
             # exists; otherwise the manoeuvre is a fiction.
@@ -303,6 +346,8 @@ def generate(
                 if s0 + L > road.drop_at:
                     continue
             paths.append(make_path(road, lane, s0, d0, dd0, ddd0, L))
+    if committed is not None and committed in lanes:
+        paths.append(make_path(road, committed, s0, d0, dd0, ddd0, carry[1]))
 
     speeds: list[SpeedProfile] = []
     for dv in grid.speed_offsets:

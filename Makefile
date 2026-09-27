@@ -16,13 +16,21 @@ PIP  := $(VENV)/bin/pip
 export PYTHONDONTWRITEBYTECODE := 1
 
 .DEFAULT_GOAL := help
-.PHONY: help venv test test-v gate lint clean reproduce probe
+.PHONY: help venv test test-v gate lint clean reproduce probe sweep tracking latency exid \
+        horizon margin prediction
 
 help:
 	@echo "make venv      - create the virtualenv and install dependencies"
 	@echo "make test      - run the unit test suite"
 	@echo "make gate      - the week 1-2 lecture gate, plus every test since"
 	@echo "make probe     - envelope diagnostic: which check rejects, and where"
+	@echo "make sweep     - the same, over every state of the scenario"
+	@echo "make tracking  - how far the car ends up from the plan, per noise level"
+	@echo "make horizon   - what a 4-8 s planning horizon costs and changes"
+	@echo "make margin    - margin budget: own tracking + prediction of other cars"
+	@echo "make latency   - re-measure seconds per planner work unit (idle machine)"
+	@echo "make exid EXID_ROOT=/path/to/exiD - regenerate config/ from the dataset"
+	@echo "make prediction EXID_ROOT=... - prediction error of mainline cars, held out"
 	@echo "make reproduce - full held-out batch (not implemented until week 8)"
 	@echo "make clean     - remove caches and generated results"
 
@@ -54,6 +62,31 @@ gate: venv
 #   make probe ARGS="--drop 330"
 probe: venv
 	$(PY) tools/envelope_probe.py $(ARGS)
+
+sweep: venv
+	$(PY) tools/envelope_probe.py --sweep $(ARGS)
+
+tracking: venv
+	$(PY) tools/tracking_error_probe.py $(ARGS)
+
+latency: venv
+	$(PY) tools/latency_calibrate.py
+
+horizon: venv
+	$(PY) tools/horizon_sweep.py
+
+margin: venv
+	$(PY) tools/margin_budget.py
+
+# Not part of `reproduce`: the dataset cannot be redistributed, so the results
+# it produced are committed in config/ and the run needs the data locally.
+exid: venv
+	@test -n "$(EXID_ROOT)" || (echo "set EXID_ROOT to the unpacked exiD release"; exit 1)
+	$(PY) tools/exid_extract.py --root "$(EXID_ROOT)"
+
+prediction: venv
+	@test -n "$(EXID_ROOT)" || (echo "set EXID_ROOT to the unpacked exiD release"; exit 1)
+	$(PY) tools/exid_prediction.py --root "$(EXID_ROOT)"
 
 lint: venv
 	@$(PY) -m compileall -q src tests && echo "compile ok"

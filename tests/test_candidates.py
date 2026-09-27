@@ -285,3 +285,22 @@ def test_the_speed_floor_keeps_the_quintic_well_posed():
     grid = CandidateGrid()
     assert grid.lengths_at(0.0) == grid.lengths_at(grid.v_floor)
     assert min(grid.lengths_at(0.0)) > 0.0
+
+
+def test_a_path_resumed_mid_lane_change_starts_with_its_own_slope_and_curvature():
+    """Regression: the first sample used to report zero slope and curvature.
+
+    Harmless from rest, wrong for a resumed lane change -- the envelope then saw
+    a curvature step at t = 0 and rejected, on steering rate, the same curve it
+    had accepted one cycle earlier.
+    """
+    road = MergeRoad(segments=[Segment(900.0)])
+    full = make_path(road, road.through[0], s0=20.0, d0=-3.5, dd0=0.0, ddd0=0.0, L=50.0)
+    s_mid = 30.0
+    rest = make_path(road, road.through[0], s0=s_mid, d0=float(full.d_of(s_mid)),
+                     dd0=float(full.slope_of(s_mid)), ddd0=float(full.curvature_rate_of(s_mid)),
+                     L=20.0 + 50.0 - s_mid)
+    s = np.linspace(s_mid, 70.0, 81)
+    np.testing.assert_allclose(rest.d_of(s), full.d_of(s), atol=1e-9)
+    np.testing.assert_allclose(rest.slope_of(s), full.slope_of(s), atol=1e-9)
+    np.testing.assert_allclose(rest.curvature_rate_of(s), full.curvature_rate_of(s), atol=1e-9)
