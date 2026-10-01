@@ -1,0 +1,104 @@
+schema_version: 1
+status: stage7_declared_split_registry
+preserved_original_manifest: scenarios/manifest.yaml
+final_evaluation:
+  seed_range: [1000, 1299]
+  status: protected_not_accessed_by_stage7_margin_work
+  gate: Freeze model, margin, latency and evaluation definitions before any final access.
+tracking:
+  legacy_fit:
+    seed_range: [0, 249]
+    role: frozen_stage5_fit_reused_for_C_only
+    exposure: development_exposed
+  legacy_validation:
+    seed_range: [7000, 7059]
+    role: stage5_validation
+    exposure: previously_observed_not_fresh_for_stage7
+  C_calibration:
+    seed_range: [8100, 8499]
+    n: 400
+    role: independent_residual_calibration_against_frozen_legacy_fit
+    exposure: reused_in_C1_and_C2_with_history_preserved
+    score: max_sampled_temporal_residual_per_axis
+  C1_validation:
+    seed_range: [8500, 8899]
+    n: 400
+    role: validation_of_rank395_C1
+    execution: completed_once
+    exposure: used_for_C2_method_selection_after_C1_failure
+  C2_validation:
+    seed_range: [12000, 12399]
+    n: 400
+    role: fresh_validation_of_rank398_C2
+    execution: completed_once
+    exposure: independent_of_C2_selection_until_frozen_candidate
+    no_retuning_after: true
+  D_pilot:
+    seed_range: [9000, 9011]
+    n: 12
+    role: API_and_tracking_initialization_diagnosis
+    exposure: development_only
+    execution: original_initialization_and_corrected_v2_both_preserved
+  D_calibration:
+    seed_range: [9100, 9499]
+    n: 400
+    role: D_own_NLP_temporal_tracking_maximum_per_axis
+    exposure: reused_in_D1_and_D2_with_history_preserved
+    source: original_uncached_NLP_snapshot
+  D1_validation:
+    seed_range: [9500, 9899]
+    n: 400
+    role: validation_of_rank395_D1
+    execution: completed_once
+    exposure: used_for_D2_method_selection_after_D1_failure
+  D2_validation:
+    seed_range: [10000, 10399]
+    n: 400
+    role: fresh_validation_of_rank398_D2
+    execution: completed_once
+    exposure: independent_of_D2_selection_until_frozen_candidate
+    no_retuning_after: true
+  C_global_ablation_validation:
+    seed_range: [13000, 13399]
+    n: 400
+    role: fresh_validation_of_common_global_margin_family_ablation
+    execution: completed_once
+    exposure: frozen_from_C_calibration_before_access
+    no_retuning_after: true
+    selection: diagnostic_only_not_a_replacement_for_main_C2
+  D2_independent_confirmation:
+    seed_range: [14000, 15599]
+    n: 1600
+    role: fixed_D2_precision_confirmation_block
+    execution: registered_once_in_progress
+    exposure: independent_after_D2_400_inconclusive_confidence
+    prior_400_pooled: false
+    no_retuning_after: true
+    no_interim_outcome_stopping: true
+tracking_limits:
+  - Synthetic plans from exiD summary ranges, not real exiD trajectory replay.
+  - True plant starts exactly at the nominal plan initial pose; initial estimation offset is absent.
+  - Sensor noise affects feedback; actuator delay and dynamic plant are included.
+  - Computational plan-release latency is zero; plans are followed open-loop without replanning.
+  - Traffic-conditioned optimized trajectories are absent from D calibration.
+  - Error is sampled every 0.02 s, not bounded at every continuous-time instant.
+  - Pointwise, whole-sampled-trajectory, per-axis and either-axis endpoints are distinct.
+  - Per-endpoint confidence is not simultaneous confidence across all reported claims.
+  - Tracking budgets measure CoG position error; heading-error inflation of the rotated body is not calibrated.
+  - No final multi-actor collision probability or physical invariant guarantee.
+cv_prediction:
+  legacy_recordings: [4, 9, 14, 19, 24, 29, 34, 39, 44, 49, 54, 59, 64, 69, 74, 79, 84, 89]
+  legacy_exposure: Used in predictor selection, earlier budgets and Stage5 internal validation.
+  stage7_calibration_recordings: [0, 5, 20, 25, 40, 45, 53, 55, 61, 65, 73, 75, 78, 80]
+  stage7_validation_recordings: [1, 6, 21, 26, 41, 46, 56, 57, 62, 66, 76, 77, 81, 82]
+  split_unit: recording
+  site_distribution: Two calibration and two validation recordings at each of seven sites.
+  status: completed_once_with_parser_repair_before_validation
+  exposure: New for prediction-error calibration/validation but already used in dataset marginal summaries.
+  selection: frozen_old_curve_times_calibration_max_horizon_ratio_quantile
+  validation_retuning: false
+  limitations:
+    - Overlapping starts are correlated; pooled rates are descriptive, not iid confidence certificates.
+    - Pooled and recording-macro rates do not imply every recording passed; four recorded pointwise failures remain.
+    - Displacement error is longitudinal traveledDistance error; no lane-change prediction model.
+    - LOCAL_ONLY_error_cache contains local derived data and is excluded from portable delivery.

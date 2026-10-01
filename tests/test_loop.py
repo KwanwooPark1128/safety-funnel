@@ -29,6 +29,16 @@ def test_rates_must_nest():
     assert LoopConfig().ratios() == (4, 20)
 
 
+def test_loop_plan_rows_persist_margin_and_traffic_emergency_diagnostics():
+    log = run(ROAD, Start(40.0, -3.5, 20.0), LoopConfig(t_max=0.0))
+    row = log.plans[0]
+
+    assert row["margin_policy"] == "A"
+    assert row["required_clearance_peak_m"] == pytest.approx(0.0)
+    assert row["lateral_margin_peak_m"] == pytest.approx(0.0)
+    assert row["traffic_emergency_required"] is False
+
+
 # exiD entry speed at the start of the acceleration lane: p5 14.4, p50 21.3,
 # p95 26.5 m/s (config/exid_merge.yaml).
 @pytest.mark.parametrize("v0", [14.0, 21.0, 26.0])
@@ -69,6 +79,7 @@ def test_zero_latency_mode_releases_immediately():
     log = run(ROAD, Start(40.0, -3.5, 20.0),
               LoopConfig(t_max=2.0, latency=LatencyModel(mode="zero")))
     assert all(pl["latency_ticks"] == 0 for pl in log.plans)
+    assert all(pl["t_release"] == pl["t_obs"] for pl in log.plans)
 
 
 def test_a_slow_planner_misses_deadlines_then_falls_back():

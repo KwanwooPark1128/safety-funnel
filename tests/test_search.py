@@ -154,6 +154,7 @@ def test_fallback_fires_when_nothing_survives_and_says_so():
     assert p.diagnostics.n_survivors == 0
     assert p.diagnostics.cost is None
     assert sum(p.diagnostics.rejections.values()) == p.diagnostics.n_candidates
+    assert not p.requires_traffic_emergency_action
 
 
 def test_fallback_decelerates_and_holds_its_lane():

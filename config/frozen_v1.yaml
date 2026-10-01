@@ -18,10 +18,15 @@ tuned_on: design         # which split these came from; must stay `design`
 # This block used to hold kappa_margin, friction_polygon_sides and
 # speed_trust_region. Those belonged to the abandoned SCP/QP funnel and are
 # gone with it -- see src/funnel/__init__.py. What replaces them is a chance
-# constraint: the bound is a quantile of a measured error distribution, and
-# epsilon (the exceedance we allow) is a swept axis, not a tuned number.
+# intended chance-constraint formulation: the provisional bound uses empirical
+# pointwise quantiles, and epsilon is a swept axis rather than a tuned number.
+# Out-of-sample coverage is not yet validated.
 funnel:
   epsilon: null                # swept over 0.20 / 0.10 / 0.05 / 0.01
+  arm_b_constant_m: null       # select by a predeclared rule on the design split
+  arm_c_provisional_budget: config/margin_budget.yaml
+  arm_c_fit_map: null          # planned f(v, a_y_peak, a_y_rate, a_x)
+  arm_c_holdout_validated: false
   lateral_bound: null          # [m] fitted, src/funnel/fit.py
   longitudinal_bound: null     # [m] fitted separately; expected to dominate
 

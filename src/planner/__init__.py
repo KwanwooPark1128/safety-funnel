@@ -8,3 +8,18 @@
 All expose plan(...) -> Plan and carry diagnostics on every call.
 DESIGN_NOTES.md sections 2, 3, 5 and 12.
 """
+from .gap import (
+    GapClearance,
+    PairwiseClearance,
+    check_directional_clearance,
+    check_gap_clearance,
+    check_pairwise_clearance,
+)
+
+__all__ = [
+    "GapClearance",
+    "PairwiseClearance",
+    "check_gap_clearance",
+    "check_pairwise_clearance",
+    "check_directional_clearance",
+]

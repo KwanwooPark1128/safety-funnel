@@ -1,0 +1,122 @@
+schema_version: 1
+generated_by: tools/exid_prediction_split.py
+predictor: constant_velocity
+status: internal_recording_disjoint_not_blind
+validation_status: observed_undercoverage_against_epsilon_div_3
+validation_max_pointwise_exceedance_rate_by_epsilon:
+- epsilon: 0.2
+  max_pooled_pointwise_exceedance_rate: 0.09988670694864048
+  max_recording_macro_pointwise_exceedance_rate: 0.09345829973031008
+- epsilon: 0.1
+  max_pooled_pointwise_exceedance_rate: 0.05079305135951662
+  max_recording_macro_pointwise_exceedance_rate: 0.04260741995381701
+- epsilon: 0.05
+  max_pooled_pointwise_exceedance_rate: 0.023225075528700907
+  max_recording_macro_pointwise_exceedance_rate: 0.021717695638288036
+- epsilon: 0.01
+  max_pooled_pointwise_exceedance_rate: 0.006231117824773414
+  max_recording_macro_pointwise_exceedance_rate: 0.008840790911582214
+source_zip_sha256: d9b499af06315cfc861bfeba62691dd2a267c56801b23fe9bdc8effaaf0b6e67
+calibration_recordings:
+- 4
+- 9
+- 19
+- 24
+- 29
+- 39
+- 49
+- 54
+- 69
+- 79
+- 84
+validation_recordings:
+- 14
+- 34
+- 44
+- 59
+- 64
+- 74
+- 89
+calibration_starts: 10421
+validation_starts: 5296
+rows:
+- epsilon: 0.2
+  quantile_percent_each_source: 93.33333333333333
+  time_s:
+  - 0.0
+  - 1.0
+  - 2.0
+  - 3.0
+  - 4.0
+  - 5.0
+  - 6.0
+  - 7.0
+  prediction_cv_m:
+  - 0.0
+  - 0.33123333333333926
+  - 1.237466666666669
+  - 2.634033333333333
+  - 4.541733333333311
+  - 6.9419999999999735
+  - 9.810333333333311
+  - 13.12243333333334
+- epsilon: 0.1
+  quantile_percent_each_source: 96.66666666666667
+  time_s:
+  - 0.0
+  - 1.0
+  - 2.0
+  - 3.0
+  - 4.0
+  - 5.0
+  - 6.0
+  - 7.0
+  prediction_cv_m:
+  - 0.0
+  - 0.4512999999999913
+  - 1.7115333333333362
+  - 3.6754333333333373
+  - 6.202933333333328
+  - 9.445666666666638
+  - 13.317199999999985
+  - 17.568633333333338
+- epsilon: 0.05
+  quantile_percent_each_source: 98.33333333333333
+  time_s:
+  - 0.0
+  - 1.0
+  - 2.0
+  - 3.0
+  - 4.0
+  - 5.0
+  - 6.0
+  - 7.0
+  prediction_cv_m:
+  - 0.0
+  - 0.5498666666666666
+  - 2.140999999999987
+  - 4.663199999999998
+  - 8.065999999999976
+  - 12.221166666666656
+  - 17.132799999999975
+  - 22.69623333333329
+- epsilon: 0.01
+  quantile_percent_each_source: 99.66666666666667
+  time_s:
+  - 0.0
+  - 1.0
+  - 2.0
+  - 3.0
+  - 4.0
+  - 5.0
+  - 6.0
+  - 7.0
+  prediction_cv_m:
+  - 0.0
+  - 0.8367466666666656
+  - 3.241213333333327
+  - 7.128693333333325
+  - 12.441919999999978
+  - 18.586366666666652
+  - 26.143186666666644
+  - 34.33352666666665

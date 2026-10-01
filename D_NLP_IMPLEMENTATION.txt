@@ -1,0 +1,64 @@
+ARM D IMPLEMENTATION NOTE — 2026-10-01
+
+Scope and state
+- src/planner/nlp.py is a real CasADi Opti / stock IPOPT direct multiple-shooting planner.
+- Physical state is CoG [s (m), d (m), body heading psi (rad), CoG speed v (m/s)] plus steering delta (rad).
+- Controls are longitudinal acceleration a (m/s^2) and steering rate omega (rad/s). Steering is promoted to a state to enforce actuator rate directly.
+- beta=atan(lr/L*tan(delta)); sdot=v*cos(psi+beta); ddot=v*sin(psi+beta); psidot=v*cos(beta)*tan(delta)/L; vdot=a; deltadot=omega.
+- This is the CoG-coordinate form of the existing rear-axle kinematic bicycle. It does not change the shared dynamic plant or tracker. It has kinematic sideslip but no dynamic tyre slip.
+- Currently straight road only. Curved roads raise an explicit unsupported error. The speed floor is an optimiser guard, not validation of dynamic plant behaviour at low speed.
+
+Discretisation and optimisation
+- Same CandidateGrid horizon (default 7 s), default 0.2 s RK4 nodes. Piecewise constant a and omega. Dense output includes 0.02 s samples and every knot.
+- One local solve per adjacent lane terminal option. Warm start reuses the same option's previous accepted trajectory shifted by observed progress. No point-mass candidate is used as the returned D solution.
+- Terminal d=lane centre, body heading=0, steering=0. Smooth quintic geometry is only an initial optimiser guess.
+- Surrogate objective: normalised terminal speed deviation, lane urgency for the disappearing lane, running lateral target distance, squared jerk/lateral demand/steering rate. Among valid solutions, the existing common evaluate cost selects the winner.
+- This surrogate and lane-option local search differ from grid enumeration. It is not globally optimal, and it does not claim identical objectives at every optimisation iterate. The semantic aims and final score are shared.
+- Stock IPOPT default linear solver; max_iter=200, max_cpu_time=10 s per option, tol=1e-6. These are resource guards, NOT a 100 ms MPC deadline. All statuses/iterations/solver wall times are logged.
+
+Constraints
+- Initial state equality, RK4 dynamics equalities.
+- Speed [1,40] m/s by default; acceleration [-8,4] m/s^2; steering +/-0.55 rad; steering rate +/-0.5 rad/s (vehicle parameters).
+- CoG lateral acceleration includes beta_dot from steering rate: ay=v^2*cos(beta)*tan(delta)/L+v*beta_dot; |ay|<=0.5*mu*g. Friction ellipse a^2+ay^2 <= (mu*g)^2. These are checked at both endpoints and midpoint for each constant control interval.
+- Rotated asymmetric CoG body projections use fore=2.1 m, aft=2.4 m, half width=0.9 m. Road drop is evaluated at the front projection as an extra conservative guard.
+- Each actor is observed s, speed, length, lane only; future position uses the shared constant velocity assumption. The NLP disjunction is longitudinal clearance OR no lateral lane overlap. No courtesy parameters or future simulator states are read.
+- Margin at NLP knots comes from the initial/warm-start sample. The actual solved candidate gets its own margin profile and independent rejection check. A candidate-dependent profile mismatch can therefore cause conservative rejection; it is never silently accepted using the seed margin.
+
+Independent check and representation
+- Independent NumPy RK4 evaluates shooting residual, and checks finite values, terminal conditions, inputs, speed, body road clearance, friction and actual solved-candidate traffic margin.
+- Dense intervals use endpoint values and bounded translational/yaw rates to conservatively enclose CoG motion and rotated footprint, including interior margin knots. This is separate from the polynomial Bernstein checker used by A/B/C.
+- Numerical RK4 truncation is not interval-certified. Describe this as a conservative numerical intersample check, not a formal continuous-time collision guarantee.
+- Sampled.psi is CoG path course for the SAME Stanley tracker. Actual body heading is retained separately in NlpCandidate.body_heading for D footprint checks. Adapter path/speed interpolation supports Reference and plan_state without pretending the trajectory is a quintic.
+- The shared tracker model itself remains a source of D tracking error. D must have its own measured temporal error margin before fair C-D performance claims.
+
+Failures and limitations
+- A failed or independently invalid option is recorded with its solver status and/or violations. If all fail, D explicitly returns the existing hold/decelerate fallback with fallback=True. The common polynomial fallback gets a separate envelope and traffic-clearance check using the current policy. An unsafe fallback is marked for the loop emergency exit; a safe fallback is still a failed NLP plan, never a D solver success. It never invokes B/C search as a replacement.
+- No measured latency calibration yet. Solver wall time excludes NLP construction; outer nlp_total_wall_s includes all options and checks. Parallel-process timing is not standalone performance evidence.
+- D own margin, closed-loop and population validation are separate completion gates. An ego-only valid NLP trajectory does not pass those gates.
+- Candidate telemetry uses terminal-option order, not envelope-survivor order; paired-gap audit can inspect actual D dense sample and interval checks.
+
+Cached graph variant (development update)
+- src/planner/nlp_cached.py / CachedNlpPlanner is opt-in. It uses the same stock IPOPT objective, constraints, controls, warm-start policy and independent validator.
+- It caches symbolic graph construction, not solutions. Initial state, previous acceleration, desired speed, every actor position/speed/length, and both margin vectors are parameter values reset every call. Graph structure keys include road geometry, lane option, actor lane order/count, vehicle parameters, weights, horizon and solver settings.
+- The primal guess is explicitly replaced every call and dual initial values reset to zero. Old actor predictions are never retained as constants.
+- graph_build_wall_s is separate. The first solver call for a graph still includes lazy CasADi/IPOPT compilation; that first call is explicitly flagged. Reused calls give steady graph-cache performance. All timing seen while other agents run is diagnostic only.
+- Four deterministic cases covering changed ego/actor states and margin were compared with freshly rebuilt graphs. Selected status matched; maximum sampled-state/control difference <1.5e-12. See stage7-d-cache-equivalence-20261001.jsonl. Three cache-specific tests also passed. This does not itself prove all future local optima identical.
+
+Remaining comparison asymmetries to retain in reports
+- D evaluates the road drop at the leading body projection, while the older grid envelope evaluates its right edge at CoG s. D is therefore more conservative around the exact drop. A final matched-constraint comparison is NOT yet complete.
+- D acceleration is piecewise constant, so the sampled jerk diagnostic is a finite-difference approximation to control changes; it is not a continuous bounded-jerk proof. NLP jerk regularisation uses node differences. Grid polynomial jerk is analytic. Do not equate the numerical jerk peaks without stating the discretisation.
+- D completion time uses first approach within 0.1 m and 0.03 rad of the target path course, while grid path completion is the prescribed polynomial endpoint. Terminal lane/heading/steering equalities are independently checked. Completion cost remains a discretisation-dependent surrogate.
+
+
+Current handoff
+- D margin may be supplied through Stage7DMeasuredMargin; metadata records its own tracking budget, common CV budget and original calibration-source hashes. Its scope remains no-computational-latency / no-traffic cold trajectories until further validation.
+- NlpDiagnostics exposes backend identity, total IPOPT iterations (None if unavailable), graph builds and solver failure counts for backend-specific timing calibration. Legacy grid work coefficients are not valid for either D backend.
+- Fallback checks added after cold-plan calibration change failure handling only; successful cold NLP trajectories are unchanged. Every source revision is still separately hashed by experiment tools.
+
+Independent validator hardening (2026-10-01)
+- validate_trajectory retains its positional arguments and adds keyword-only config=None and initial_state=None. A direct caller defaults to NlpConfig (speed floor 1 m/s), but may pass the actual custom configuration.
+- NlpPlanner always passes its actual config and requested CoG state [s,d,body_heading,v,delta]. The check now tests the configured speed floor, fixed solver heading domain +/-0.5 rad, requested initial equality, and first-output/state-node consistency.
+- A direct call without an external initial state explicitly reports initial_state_checked=False; it does not claim to verify an unknown request. State-domain and output-consistency checks still run.
+- The optimiser's own speed/heading/initial constraints were already present. This update strengthens rejection verification without changing the optimisation equations, sampling, cost or ranking logic. AST hashes of _solve, _sample, dynamics_numpy and rk4_numpy match the D2 frozen calibration snapshot exactly. Preserve the original calibration file hashes rather than relabelling old runs as generated by the new checker.
+- Focused regression: 21 tests passed, including five counterexamples/checker-contract tests. Evidence: stage7-d-checker-hardening-tests-20261001.txt and stage7-d-checker-hardening-source-impact-20261001.json.
+- Jerk/comfort remains the frozen 0.02 s dense-sample finite-difference convention. Changing output dt changes the finite score for piecewise constant acceleration jumps; this is a known objective-comparison limitation, not a physical continuous-time jerk bound. No ranking change was made in this hardening update.

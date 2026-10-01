@@ -8,13 +8,17 @@ rejected on the way there.
 - Scenario seeds, splits and traffic semantics are fixed in
   [`scenarios/manifest.yaml`](scenarios/manifest.yaml) before any result exists.
 
+## Stage 7 status update (2026-10-01)
+
+The status statements in the design-history sections below record earlier checkpoints. The latest B selection and A/B/C/D aggregate, plus the scoped C2/D2 validation and its limits, are summarized in results/stage7-validation-scope-20261001.md and results/stage7-ABCD-comparison-report-20261001.md. The full 1,250-case B sweep and 96-case comparison are complete, but B=0.5 m remains provisional, the comparison is not independent held-out evidence, and it does not establish model superiority. The final 300-seed holdout, noisy closed-loop margin validation, host timing calibration, and laptop/Linux/CARLA execution remain future work.
 ---
 
 ## 1. The question
 
-Put a **measured** dynamics margin on a low-order point-mass planner, and you get
-closed-loop safety comparable to a heavy kinematic-bicycle planner at much lower
-latency — and the interesting part is *where that trade stops paying*.
+Can a **measured** dynamics margin let a low-order point-mass planner approach
+the closed-loop safety of a heavy kinematic-bicycle planner at lower latency,
+and where does that trade stop paying? This is the hypothesis the four-arm
+experiment must test, not a result already established.
 
 Latency is not a beauty contest. At 20 m/s a 0.2 s solve means the plan is
 already 4 m stale when it is issued, so a slow planner is not merely slow: it is
@@ -356,11 +360,13 @@ fitted **separately** for lateral and longitudinal. A gentle plan earns a small
 margin, an aggressive lane change a large one: the discarded dynamics come back
 as a situation-dependent margin rather than as extra states.
 
-**A chance constraint, not a tuned number.** Taking a quantile of a measured error
-distribution *is* a probabilistic constraint — the plan must be safe with
-confidence `1 - epsilon`. Framing it that way puts it in the course's own Module 3
-vocabulary and turns an arbitrary choice into a swept axis:
-`epsilon` in {0.20, 0.10, 0.05, 0.01} is reported, not assumed.
+**A chance-constraint budget, not a tuned number.** Taking a quantile of a
+measured error distribution gives a probabilistic allowance. The current table
+supports that interpretation pointwise for one prediction time and one
+ego-actor pair; it is not yet a simultaneous whole-plan or multi-actor safety
+guarantee. Framing it this way puts the budget in the course's own Module 3
+vocabulary and turns an arbitrary choice into a swept axis: `epsilon` in
+{0.20, 0.10, 0.05, 0.01} is reported, not assumed.
 
 **The expectation, and what the first measurement said.** The expectation was
 that the longitudinal component would dominate: lateral deviation centimetres,
@@ -395,13 +401,27 @@ both from sources rather than tuning:
    5 s: highD 2.42 m, Bhattacharyya et al. 2020; NGSIM 6.68 m, Deo & Trivedi
    2018; ours 3.86 m).
 
-The resulting budget (`make margin`, `results/margin_budget.md`), each source
-given half of ε so the sum is exceeded with probability at most ε:
+The resulting budget (`make margin`, `results/margin_budget.md`) gives each of
+three error sources a nominal pointwise exceedance allocation ε/2. The two
+longitudinal sources have nominal union budget ε, but including lateral
+tracking gives a joint longitudinal-lateral union budget 1.5ε. This
+construction is fitted to empirical distributions; out-of-sample coverage
+remains unvalidated:
 
 | τ | 1 s | 2 s | 3 s | 4 s | 5 s |
 |---|---|---|---|---|---|
 | margin, ε = 0.05 | 0.59 m | 2.31 m | 4.70 m | 7.86 m | 11.66 m |
 | of which own tracking | 0.09 | 0.39 | 0.46 | 0.48 | 0.47 |
+
+**Runtime checkpoint (2026-09-30).** `src/funnel/margin.py` now exposes A with
+zero added uncertainty, B with one mandatory caller-supplied constant, and C
+with an explicit epsilon row from `config/margin_budget.yaml`. The planner
+applies longitudinal margin to directional bumper clearance and lateral margin
+to lane occupancy. Time interpolation is allowed; epsilon interpolation and
+horizon extrapolation are rejected. This is an integration checkpoint: C is
+still the pooled time-indexed table above, B has no selected project value, and
+the promised `f(v, a_y_peak, a_y_rate, a_x)` fit and 60-scenario holdout remain
+open.
 
 Against real accepted gaps (p5 9–11 m, p25 21–23 m) this is no longer
 negligible: over the seconds a merge takes, the margin is the size of the gaps
@@ -554,11 +574,12 @@ derivative. `tests/test_search.py` pins this.
 
 ## 8. Traffic and prediction
 
-Vehicles occupy **all three** through lanes. That is what makes longitudinal-only
-IDM honest rather than a limitation: a lane-1 vehicle cannot courtesy-shift left
-when lane 2 is occupied, so the absence of MOBIL is a property of the situation.
-Lane-2 density is a parameter, so "could have moved over" and "could not" are both
-reachable.
+Vehicles can be placed in **any of the three** through lanes. A given scene may
+leave one or more lanes empty. Longitudinal IDM cannot represent a courtesy lane
+change into an open adjacent lane; the absence of MOBIL is therefore a model
+limitation. The design-scene count includes CV-back-projected target actors in
+the explicitly modelled upstream 1D segment, so not every initial actor is
+inside the rendered road segment.
 
 **Two layers, and the second is the one that matters.**
 
@@ -583,11 +604,16 @@ where B vs C becomes an interaction result rather than an ego-internal one.**
 **What exiD says about that sequence** (6,263 merges, `config/exid_merge.yaml`):
 it is rarer than the design assumed. The follower in the target lane braked in
 the 3 s before the merging car crossed in **2.6%** of merges, and in **2.0%**
-while its own leader did not — braking that only the merging car explains.
+while its own leader did not. This observational condition alone does not
+identify the cause of braking or an individual driver's cooperative intent.
 Moving over a lane is commoner: the car beside-and-behind the merger changed
 lane around the merge in up to **13.8%** (an upper bound; some were overtaking
-anyway). The yielding layer is calibrated to that, not to a cooperative driver
-we would like to meet, and the absence of MOBIL is stated with its size.
+anyway). These are source-config summaries, not a remeasurement in Stage 6.
+The current yielding layer is a provisional proxy: a 0.02 Bernoulli courtesy
+prior, a 3 s lane-end window and 0.5 m/s² deceleration. The conditional trigger
+and magnitude have not been fitted or independently validated. Stage 6 logs
+which gates block a response and distinguishes anticipatory from reflexive
+braking. Absence of MOBIL remains a limitation.
 
 **The IDM fit** (`config/idm_params.yaml`, 15,924 following segments). The v5.0
 plan declared a five-parameter fit on acceleration. It does not identify: 84% of
@@ -629,17 +655,18 @@ the traffic's parameters at all.
 
 ### Prediction: the perfect-information cheat is removed
 
-The planner rolls other vehicles forward under IDM — the same model the simulator
-uses to drive them. If it used the traffic's own parameters it would know the
-future exactly, which no real system does and which an examiner notices
-immediately. The ego is given **perturbed** parameters: it knows drivers follow
-something like IDM, but not each driver's headway, comfortable deceleration or
-courtesy. The perturbation width is the fitted spread in exiD — the ego's
-uncertainty about a driver is the population spread of real drivers.
+The planned traffic simulator drives surrounding vehicles with calibrated IDM,
+while the ego planner predicts observed actor snapshots with constant velocity.
+The ego therefore has no access to each driver's IDM parameters or future
+inputs. `src/traffic/actors.py` and `src/predict/rollout.py` implement that
+snapshot prediction path. `src/traffic/fleet.py` now advances independent IDM
+traffic in reactive and non-reactive modes; the ego receives snapshots only.
 
-Folding the resulting prediction error into the margin as a second source is the
-natural next step and is **not** committed: it needs the predictor and traffic to
-exist first. What is committed now is removing the cheat.
+Its held-out exiD prediction error is already folded into provisional C as the
+second longitudinal source in `config/margin_budget.yaml`. That table is
+pointwise and time-indexed. The reactive-traffic loop is integrated provisionally;
+the situation-conditioned fit, fault attribution, and final holdout validation
+are not complete.
 
 ---
 
@@ -650,8 +677,11 @@ into the ego because it cannot see it; those collisions are logged and excluded
 from the primary metric. RSS longitudinal is the single rule — lateral RSS, proper
 response and counterfactual avoidability are all cut.
 
-**Progress is a three-way outcome**, which a lane drop makes unambiguous:
-merged / stopped at the lane end / collided.
+**Progress was originally framed as a three-way outcome**: merged / stopped at
+the lane end / collided. The provisional traffic loop also records timeout,
+off-road, unresolved traffic fallback, and traffic-traffic contact explicitly.
+These categories are retained for diagnosis rather than folded into a success
+or collision count. Ego-at-fault attribution is still open.
 
 **Interaction is a result, not a setting.** The claim that this project accounts
 for surrounding-vehicle behaviour has to be visible in a table, not argued in
@@ -662,9 +692,22 @@ prose. Per arm:
 - negotiation success rate: signalled intent followed by an opened gap
 - gap sizes accepted and rejected, against the sizes available
 
+Stage 6 implements these descriptive measurements in
+`src/eval/interaction_events.py`. `tools/design_batch.py --interaction-trace`
+records raw traffic, same-initial-state no-ego shadow and checker-derived gap
+events; `tools/audit_stage6.py` recomputes the summaries. Finite sampled pairs
+and provably stable interval pairs are counted separately from one-sided and
+ambiguous intervals. An interval-bound rejection is not a measured collision.
+Released selected lane-change pairs exclude computed-but-unreleased plans.
+Snapshot available-gap sizes and candidate-occupancy minimum gap sizes have
+different time bases and repeated-observation denominators.
+
 **Four interaction regimes**, reported per regime rather than averaged into a
 number that hides the cases that matter: cooperative / uncooperative / dense /
 sparse.
+
+These regime boundaries remain unspecified; Stage 6 does not fabricate them
+or report a regime-level performance result.
 
 **Statistics.** Paired by seed, Wilcoxon signed-rank on per-scenario violation
 frame counts. Discordant-pair counts are reported alongside every p-value — ties
@@ -721,7 +764,7 @@ pointer back here, so this table is the single place the plan lives.
 | | `envelope.py` | **done** | six feasibility checks with per-check margins |
 | | `cost.py` | **done** | merge, speed, comfort, time |
 | | `search.py` | **done** | grid search, selection, fallback |
-| | `gap.py` | 6 | gap acceptance, inflated by the margin |
+| | `gap.py` / `interactions.py` | **done (sampled)** | directional CoG bumper clearance and departure/target-lane occupancy; inter-sample proof remains open |
 | | `nlp.py` | 9 | arm D: direct multiple shooting through IPOPT |
 | `tracker` | `stanley.py` | **done** | lateral, front axle, kinematic feed-forward, `k` by a stated rule |
 | | `speed.py` | **done** | feed-forward + PI, conditional anti-windup |
@@ -732,20 +775,22 @@ pointer back here, so this table is the single place the plan lives.
 | | `loop.py` | **done** | the closed loop, latency, stitching, deadline policy |
 | | `runlog.py` | 4 | per-frame CSV with config and git hash per row (`LoopLog` holds the data already) |
 | | `batch.py` | 4 | parallel scenario runner, built early on purpose |
-| `traffic` | `idm.py` | **done** (model) | the one IDM; the simulator that drives vehicles with it is week 5 |
+| `traffic` | `idm.py` | **done** (model) | the one IDM; the provisional fleet now uses it |
+| | `actors.py`, `fleet.py`, `population.py` | **provisional** | observed CV snapshots and paired-mode IDM traffic; yielding parameters need validation |
 | | `calibrate.py` | **done** | spacing fit, follower replay, lane-change duration |
-| | `yield.py` | 5 | anticipatory gap opening, calibrated to exiD's 2.0% |
+| | courtesy rule in `fleet.py` | **provisional** | anticipatory response and blocker logs; conditional exiD calibration remains open |
 | | `spawn.py` | 5 | initial placement across the three lanes, exiD ranges |
 | `funnel` | `library.py` | 6 | the plan library to track |
 | | `characterise.py` | **done** | one plan tracked to its end, deviation recorded |
+| | `margin.py` | **provisional** | runtime A/B/C policies using the time-indexed budget; B selection and final C fit remain open |
 | | `fit.py` | 7 | quantile fit -> `funnel_map.yaml`, frozen |
-| | `apply.py` | 7 | inflate the ego footprint during gap checking |
+| | `apply.py` | **integrated provisionally** | longitudinal/lateral inflation is wired into sampled gap checking |
 | | `validate.py` | 7 | exceedance rate on held-out trajectories |
-| `predict` | `rollout.py` | 6 | constant-velocity rollout of the mainline vehicles |
+| `predict` | `rollout.py` | **done (snapshot)** | constant-velocity rollout used by observed mainline actors |
 | | `error.py` | **measured** | prediction error by horizon on exiD (`tools/exid_prediction.py`) |
 | `eval` | `rss.py` | 9 | safety distance and at-fault attribution |
 | | `outcomes.py` | 9 | the three-way outcome and the four regimes |
-| | `interaction.py` | 10 | induced behaviour and negotiation statistics |
+| | `interaction_events.py`, `gap_audit.py` | **Stage 6 implemented** | paired shadow take classification, actual checker pair/actor logs, released selections, induced response and independent log recomputation |
 | | `stats.py` | 12 | paired tests, Holm correction, effect sizes |
 | | `figures.py` | 12 | the report's plots |
 
@@ -765,6 +810,14 @@ pointer back here, so this table is the single place the plan lives.
 | Horizon vs lane-change duration | **Closed:** 7 s, covering the 6.3 s median lane change; 4–8 s measured. |
 | Which predictor the ego uses | **Decided:** constant velocity, measured better than IDM on exiD (§8). |
 | Margin = tracking + prediction | **Decided:** the contribution is stated as a measured margin of both (§6). Budget implemented (`make margin`); the week-7 fit fits both terms, prediction as a function of τ. |
+| A/B/C runtime policy | **Integrated provisionally:** A/B/C share the same planner and gap checker. B has no selected constant; C is time-indexed and pointwise until the design fit and holdout are complete. |
+| Traffic-coupled stitching | Replans start from the current observation even when the ego-only `stitch` option is enabled, so a nominal-state residual is not silently omitted from the gap check. This may increase fallback frequency; the traffic-scenario effect needs measuring. |
+| Provisional scenario generator | exiD successful-merge marginals are set at a no-traffic reference crossing and CV-back-projected to t=0. Named target speeds are conditionally redrawn into the manifest's 20.1–30.6 m/s interval, and this rejection count is logged. Paired traffic modes share that scene; actual IDM gaps can differ. This is accepted-merge-conditioned synthetic sampling, not an exiD replay or an all-offered-gaps population. Upstream through-lane actors are logged. |
+| Mainline fleet validity | Same-lane traffic contact is a logged outcome, and the design sampler accepts only a 40 s no-ego, 50 Hz contact-free IDM baseline. The 250-seed preflight rejected three first traffic draws; this conditioning and any distribution bias must be reported. Reactive traffic contact is a separate observed outcome, without fault attribution. |
+| Crossing anchor for final comparison | The provisional sampler locates exiD crossing gaps on a no-traffic point-mass reference. This supplies paired scenes but may favour that planner family. Before final A/B/C/D inference, use an arm-independent crossing anchor or show a sensitivity analysis. |
+| Unsafe traffic fallback | The loop now terminates as `unresolved_traffic_emergency` before executing a fallback that fails predicted clearance; forced deadline fallback is gap-checked too. A safe emergency trajectory/actuation contract remains open. |
+| Inter-sample traffic-gap checking | Candidate sample checks are augmented by a conservative interval clearance lower bound from analytic polynomial rate enclosures, CV relative motion, body projections, lane occupancy and the maximum applied margin in each interval. Sampled minima and interval lower bounds have separate logs. The numerical enclosure is conditional on this CV/Frenet model and may reject a truly safe candidate; it is not a formal or real-traffic collision-free guarantee. The actual plant/contact outcome remains sampled at 50 Hz. |
+| Traffic-planner latency | The deterministic delay constants were calibrated on no-traffic WSL plans. A Windows Stage 3 versus Stage 4 paired probe found the constants underpredict traffic-plan wall time and new interval overhead. Closed-loop latency and performance comparisons remain provisional until a traffic-aware work model is fitted and validated; forced deadline fallback still acts immediately and now logs its wall time and unmodelled-delay status. |
 | Interaction regimes | The manifest's four regimes are labels without data-defined boundaries. Define them from exiD quantiles or drop them; no hand-made situations. |
 | Lane width | exiD lanes are 3.80 m (median); the road uses 3.5 m. Keep and say so, or move to 3.75 m and re-derive T_min (2.27 → 2.37 s). |
 | Tracker rate | The 50 Hz argument rests on LQR poles; the tracker is Stanley. Recompute with Stanley, or sweep 20/50/100 Hz in the loop. |

@@ -107,3 +107,27 @@ def lateral_half_extent(psi_rel, p):
     psi_rel = np.asarray(psi_rel, dtype=float)
     longest = max(fore, aft)
     return np.abs(longest * np.sin(psi_rel)) + np.abs(half_w * np.cos(psi_rel))
+
+
+def longitudinal_extents(psi_rel, p):
+    """Return the body's fore/aft reach along the lane tangent from the CoG.
+
+    ``psi_rel`` is body heading minus lane heading.  The four rectangle corners
+    are projected onto the lane tangent.  Keeping separate fore and aft values
+    preserves the CoG asymmetry and includes the extra longitudinal reach of a
+    slewed body during a lane change.
+    """
+    fore, aft, half_w = body_extents(p)
+    psi_rel = np.asarray(psi_rel, dtype=float)
+    c = np.cos(psi_rel)
+    s = np.sin(psi_rel)
+    projections = np.stack(
+        (
+            fore * c - half_w * s,
+            fore * c + half_w * s,
+            -aft * c + half_w * s,
+            -aft * c - half_w * s,
+        ),
+        axis=0,
+    )
+    return np.max(projections, axis=0), -np.min(projections, axis=0)

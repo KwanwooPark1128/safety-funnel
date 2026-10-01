@@ -1,0 +1,30 @@
+schema_version: 1
+kind: stage7_C_global_tracking
+epsilon: 0.05
+status: experimental_ablation_global_tracking_no_computational_latency
+calibration_seed_range:
+- 8100
+- 8499
+n: 400
+order_statistic: 398
+tracking_bound_m:
+- 0.41374302373006344
+- 0.3846511807379396
+feature_support:
+  v0_mps:
+    min: 14.451798336359035
+    max: 26.516301281575178
+  peak_abs_a_lat_mps2:
+    min: 0.4494880439603655
+    max: 3.3238287854301842
+  peak_abs_a_lat_rate_mps3:
+    min: 0.7608674062810672
+    max: 13.655147118237679
+  peak_abs_a_lon_mps2:
+    min: 0.0009385527985971618
+    max: 1.5122009588872696
+validation_seed_range:
+- 13000
+- 13399
+selection: diagnostic_only_main_C2_unchanged
+calibration_sha256: 4e56900405162e5eae8cc8f9a3e586c31606ff01f0c806a9584d01324b4ea637

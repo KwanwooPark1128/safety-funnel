@@ -2,19 +2,27 @@
 
 Term project, *Introduction to Autonomy Behaviors* (SNU, Fall 2026, Prof. Eunhyek Joa).
 
-**Research question.** Put a dynamics-aware safety funnel on a low-order
-point-mass planner and you get closed-loop safety comparable to a heavy
-kinematic-bicycle planner, at a much lower latency — and the interesting part is
-*where that trade stops paying*.
+**Research question.** Can a measured dynamics margin let a low-order
+point-mass planner approach the closed-loop safety of a heavier
+kinematic-bicycle planner at lower latency, and where does that trade stop
+paying?
 
-The design document (v6.0) carries the four answers, the pass criteria and the
+The design document (v6.0) carries the four arms, the pass criteria and the
 16-week plan. This README covers only how to run the code.
+
+## Stage 7 status (2026-10-01)
+
+The integrated working copy now includes reactive and non-reactive IDM traffic, gap-clearance and interaction logging, A/B/C margin policies, a bicycle-NLP D planner, and reproducible evaluation tools. The complete B sweep covers 1,250 cases; its 0.5 m candidate is provisional under the declared observed-contact/emergency screening rule, not a safety optimum. The saved A/B/C/D comparison covers 96 design cases and does not establish model superiority or an independent held-out result.
+
+C2 and D2 margin checks meet their stated per-axis exceedance targets only within the narrow fixed-plan, exact-initial-state, zero-delay scope. They do not establish safety under noisy closed-loop replanning or real-time execution. See results/stage7-validation-scope-20261001.md and results/stage7-ABCD-comparison-report-20261001.md for counts, conditions, and limits.
 
 ## Environment
 
-The runtime is WSL Ubuntu (Python 3.12). The tree itself lives on the Windows
-filesystem, so the virtualenv is deliberately kept outside it — a venv on
-`/mnt/c` pays the 9p penalty on every import.
+The intended submission runtime is WSL Ubuntu (Python 3.12); its clean-checkout
+gate is still unverified. The current development and integration checks run
+in the locked Windows Python 3.12 environment noted below. For WSL, the tree
+lives on the Windows filesystem, so the virtualenv is kept outside it — a venv
+on `/mnt/c` pays the 9p penalty on every import.
 
 ```bash
 make venv
@@ -40,9 +48,12 @@ study task is the test suite"*):
 | 3 | `tests/test_eigenvalues.py` | `A(V)` structure, the 1/V scaling, closed- and open-loop time constants, Euler/RK4 stability limits |
 | 4 | `tests/test_jacobian.py` | Analytic Jacobians vs a 4th-order five-point stencil, to < 1e-10, for all three models |
 
-Current state: **226 passed, 0 skipped** for the whole suite (about 20 s; the
-closed-loop tests are most of it); the four gate files above account for 39 of
-them.
+The 2026-09-29 team brief records 226 passed, 0 skipped for the source snapshot.
+Codex working-copy audit (2026-09-30): 246 passed, 0 skipped on Windows / Python 3.12.2 with NumPy 2.5.1, SciPy 1.18.0, CasADi 3.7.2, OSQP 1.1.3, and pytest 9.1.1. The pinned WSL environment and clean-checkout gate remain unverified.
+Windows planner-interaction checkpoint (2026-09-30): 258 passed, 0 skipped with the versions in `requirements.lock` in an isolated Python 3.12 environment. The added tests cover constant-velocity actor prediction, target-lane bumper clearance, candidate rejection, safe-lane selection, and unsafe fallback reporting.
+Windows A/B/C margin-policy checkpoint (2026-09-30): 285 passed, 0 skipped in the same locked environment. This adds separate longitudinal/lateral profiles, departure- and target-lane occupancy, CoG-referenced asymmetric body extents, time-varying slack diagnostics, reproducible policy metadata, and an explicit traffic-emergency flag for a fallback that also fails predicted clearance.
+Windows Stage 3 working-copy audit (2026-09-30): 321 passed, 0 skipped. The provisional design sampler passed a 250-seed preflight, including a 40 s ego-invisible traffic baseline gate. A separate 18-case A/B/C × two-mode, three-seed integration pilot completed; it is not the 250-seed B sweep or held-out evaluation.
+The four lecture gate files above account for 39 baseline tests; predictor and gap-clearance tests are outside that gate.
 
 ## Closed loop and data
 
@@ -59,8 +70,22 @@ make prediction EXID_ROOT=/path/to/exiD  # prediction error, held-out recordings
 The exiD release is not in the repository and never will be: its licence
 forbids redistribution. `tools/exid_extract.py` reads it from wherever it was
 unpacked and writes only summary statistics and fitted parameters
-(`config/exid_merge.yaml`, `config/idm_params.yaml`). Nothing else needs the
-data, so `make reproduce` will run without it.
+(`config/exid_merge.yaml`, `config/idm_params.yaml`). The YAML files are prior outputs only; the
+current `make reproduce` target remains a week-8 placeholder and exits with an error.
+
+`src/planner/gap.py` supplies directional bumper-clearance checks when the caller passes observed `TrafficActor` states to `plan()`. The planner predicts each actor at constant velocity and checks every lane overlapped by the ego body, including the departure lane during a lane change. Ego fore/aft reach is measured from the CoG and projected along the lane; lateral margin expands lane occupancy. `src/planner/interactions.py` also rejects candidates whose conservative **between-sample clearance lower bound** fails. Sampled minima and interval lower bounds are logged separately; this numerical CV/Frenet check can over-reject and does not establish real-traffic collision freedom.
+
+The initial runtime A/B/C interface is in src/funnel/margin.py. A adds no uncertainty margin, B requires an explicit positive constant, and C uses measured tracking and prediction error bounds. Stage 7 added temporal C2 calibration and a separate D2 bicycle-model margin path. Fresh C2 and D2 validation results are reported in results/stage7-validation-scope-20261001.md. Those checks use exact initial truth, fixed plans, and zero computation delay; they do not validate noisy closed-loop replanning, multi-actor safety, or a whole-plan guarantee. The configured budgets and run status are logged with each case.
+
+src/traffic/fleet.py runs an independent IDM fleet in reactive or non-reactive mode, and src/sim/loop.py gives the planner current actor snapshots. The loop records observed contact without assigning fault and marks unresolved traffic emergencies when the fallback also fails predicted clearance. Stage 7 completed B selection on 250 design seeds and implemented the D bicycle-NLP planner. The 96-case A/B/C/D report records 80 merges, 16 unresolved emergencies, and zero observed contacts; its seeds overlap the design set, so it is not an independent comparison and does not support a superiority claim.
+
+The provisional design-only sampler and paired runner are in `src/eval/` and `tools/design_batch.py`. They use exiD **marginal summary quantiles**. Accepted gaps from successful merges are placed at a no-traffic reference's lane-boundary crossing and projected back to the initial frame with constant actor speed. Named target-vehicle speeds are conditionally redrawn into the manifest's 20.1–30.6 m/s interval, with rejection counts logged. Actual IDM motion and ego replanning can change those gaps. The 1D mainline includes an explicitly logged upstream segment (`s < 0`) for distant followers. These cases are synthetic, accepted-merge-conditioned approximations, not exiD trajectory replay or a sample of all offered gaps. The initial reference check is open-loop only. For a small Windows integration pilot from the repository root:
+
+```powershell
+python tools\design_batch.py --seeds 3 --arms A B C --modes reactive non_reactive --b-margins 2 --c-epsilons 0.05 --t-max 20 --output results\stage3_seed3_pilot.jsonl
+```
+
+Before a paired batch, `tools/preflight_design_scenarios.py --output <new-file.json>` audits all 250 design seeds. The sampler rejects traffic fleets that have same-lane body contact during a 40 s, 50 Hz no-ego IDM replay; speed, initial-overlap and baseline rejection counts stay in every scenario row. Reactive traffic-traffic contact and non-reactive invalid background contact are separate loop outcomes. The full predeclared B design sweep requires all 250 design seeds, five margins, reactive mode and the 40 s horizon before `tools/select_arm_b.py` will rank the candidates. It refuses a changed selection-rule SHA or an invalid background scene. Selection remains provisional until ego-at-fault attribution and the C margin holdout are implemented. Neither the 300 held-out scenarios nor `config/frozen_v1.yaml` are touched by this runner. The loop's deterministic latency coefficients come from an earlier no-traffic WSL fit and underpredict the current traffic planner's Windows wall time; `latency_model_status` labels this limit in batch results.
 
 ### Recovered lecture parameters
 
@@ -92,6 +117,7 @@ config/    lecture_targets.yaml  numbers to reproduce from the course material
            exid_merge.yaml       GENERATED: merges, gaps, lane changes, traffic
            idm_params.yaml       GENERATED: IDM fits and their held-out check
            prediction_error.yaml GENERATED: how far off predictions of other cars are
+           margin_budget.yaml     GENERATED: provisional A/B/C runtime margin table
            frozen_v1.yaml        the freeze record; not frozen yet
 scenarios/ manifest.yaml         splits, seeds and traffic modes, fixed early
 
@@ -99,13 +125,14 @@ src/model/    one CasADi expression graph per model; Jacobians, discretisers
               and the simulator are all *derived* from it, never re-implemented
 src/road/     reference curve + the lane-drop carriageway
 src/planner/  candidates (quintic path x quartic speed), the six-check
-              envelope, the cost, and grid search with a declared fallback
+              envelope, pairwise gap-clearance primitive, cost, and grid search
 src/tracker/  Stanley + PI, and the plan as the tracker reads it
 src/sim/      plant (200 Hz + actuator), sensor noise, latency, closed loop
-src/traffic/  IDM, and fitting it to trajectories          -- simulator week 5
-src/funnel/   characterise.py: one plan tracked to its end -- fit week 6-7
-src/predict/  mainline prediction under perturbed params    -- week 6
-src/eval/     RSS, outcomes, interaction metrics, stats     -- week 9-12
+src/traffic/  observed actor snapshots, IDM, fitting, and paired-mode fleet
+src/funnel/   characterise.py plus provisional A/B/C margin policies -- fit pending
+src/predict/  vectorized constant-velocity rollout, used by actor snapshots
+src/eval/     provisional design sampler, paired runner, B-selection rule;
+              final safety attribution and comparative statistics pending
 
 tools/     envelope_probe.py     which check rejects, and where (--sweep: all)
            tracking_error_probe.py  how far the car ends up from the plan
@@ -116,6 +143,9 @@ tools/     envelope_probe.py     which check rejects, and where (--sweep: all)
            latency_calibrate.py  seconds per planner work unit
            tracker_rate_sweep.py the tau(V) curves behind the rate discussion
            calibrate_lecture.py  recovers Cf, Cr from the lecture tables
+           design_batch.py      resumable design-only A/B/C traffic runs
+           select_arm_b.py      ranks complete reactive B design sweep only
+           preflight_design_scenarios.py  audits 250 design scenes and traffic baseline
 tests/     the week 1-2 gate (39), planner and road, plant, tracker, loop,
            calibration
 ```
@@ -203,3 +233,5 @@ not braking). Full list in `config/constants.md` §4 and §5b.
 
 `tests/test_eigenvalues.py` and `tests/test_envelope.py` pin the lecture and
 envelope findings down; `tests/test_loop.py` pins the loop's.
+
+
