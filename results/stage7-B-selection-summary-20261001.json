@@ -1,0 +1,69 @@
+{
+  "status": "provisional_design_observed_contact_proxy",
+  "completed_cases": 1250,
+  "expected_cases": 1250,
+  "added_rows": 684,
+  "cases_per_margin": 250,
+  "selected_margin_m": 0.5,
+  "run_signature": "2f7520444549f20e8245446bb53128a5bce1ae62eb1b1a5ae607a120ccf5a298",
+  "raw_jsonl_sha256": "be5723fa119be02b36103eb8f8a65a51f841b0f5b1d9cdc77e936b83d57a7d0a",
+  "selection_rule_sha256": "e36d7e5dcfb6211e11521127dc33c0ab71f1cc7a6630a7c3106ae1f37e81b833",
+  "rankings": [
+    {
+      "margin_m": 0.5,
+      "observed_contacts": 0,
+      "traffic_collisions": 0,
+      "unresolved_traffic_emergencies": 23,
+      "unresolved_planning_emergencies": 20,
+      "off_road": 1,
+      "void_runs": 0,
+      "merged": 206,
+      "merged_time_s": 2250.84
+    },
+    {
+      "margin_m": 1.0,
+      "observed_contacts": 0,
+      "traffic_collisions": 0,
+      "unresolved_traffic_emergencies": 43,
+      "unresolved_planning_emergencies": 20,
+      "off_road": 0,
+      "void_runs": 0,
+      "merged": 187,
+      "merged_time_s": 2024.56
+    },
+    {
+      "margin_m": 2.0,
+      "observed_contacts": 0,
+      "traffic_collisions": 0,
+      "unresolved_traffic_emergencies": 49,
+      "unresolved_planning_emergencies": 19,
+      "off_road": 0,
+      "void_runs": 0,
+      "merged": 182,
+      "merged_time_s": 1991.44
+    },
+    {
+      "margin_m": 4.0,
+      "observed_contacts": 0,
+      "traffic_collisions": 0,
+      "unresolved_traffic_emergencies": 70,
+      "unresolved_planning_emergencies": 17,
+      "off_road": 0,
+      "void_runs": 0,
+      "merged": 163,
+      "merged_time_s": 1807.14
+    },
+    {
+      "margin_m": 8.0,
+      "observed_contacts": 0,
+      "traffic_collisions": 0,
+      "unresolved_traffic_emergencies": 132,
+      "unresolved_planning_emergencies": 4,
+      "off_road": 0,
+      "void_runs": 0,
+      "merged": 114,
+      "merged_time_s": 1255.78
+    }
+  ],
+  "limitation": "observed ego/traffic contact and unresolved traffic emergencies are adverse; ego-at-fault attribution is unavailable"
+}

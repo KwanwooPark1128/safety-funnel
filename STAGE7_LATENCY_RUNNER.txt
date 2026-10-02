@@ -1,0 +1,52 @@
+STAGE 7 LATENCY RUNNER — READY, NOT EXECUTED
+
+Tool: tools/stage7_latency_benchmark.py
+Synthetic tests: tests/test_stage7_latency_benchmark.py (7 passed).
+No actual timing workload was launched during tool development.
+
+Run from the final frozen project directory, using the existing project Python:
+python -m tools.stage7_latency_benchmark --output-dir ABSOLUTE_NEW_EVIDENCE_DIRECTORY --c2-config config/stage7_temporal_margin_c2.yaml --d2-config PATH_TO_FINAL_D2_TRACKING_YAML --cv-config config/prediction_cv_stage7.yaml --idle-window-declared
+
+Optional:
+--resume                  skip retained completed/error cases; rerun interrupted case
+--retry-errors            with resume, retry explicit error cases and preserve old attempts
+--fit-only --resume       derive profiles from existing retained measurements only
+--tracking-coverage       adds coverage overhead; default is OFF, signature records choice
+--modes reactive non_reactive  default reactive only; choosing this doubles the workload
+--t-max 6                 default partial six-second closed loop, not full-merge validation
+
+Operating contract
+- Execute sequentially after the other CPU-heavy experiments stop. An idle-window declaration is recorded, not independently certified.
+- Freeze source first. Source/configuration/environment mismatch refuses resume. Source mutation during any case saves a drift flag and stops the run. A drift case is excluded from regression if later inspected.
+- Record OS, CPU model, logical CPU count, Python/dependency versions, thread environment and available native thread-pool information. Thread pools after each case are also saved so late-loaded solver libraries remain visible. Unavailable threadpoolctl information stays null.
+- No synthetic 100 ms limit is applied to D. Actual planner call time exceeding the 0.1 s planner period is counted, including cold starts and failures. Whole control-pipeline runtime is NOT measured by that planner-call value.
+- Measurement uses idealised zero injected latency so each method receives a common observation/replan cadence. The fitted profile changes the eventual closed-loop workload; its effect on states and tracking margins needs a separate delayed revalidation.
+
+Frozen splits
+fit:         0, 3, 17, 30
+calibration: 33, 69
+validation:  82, 145, 157
+All seeds are existing design scenes, not untouched functional validation. These are newly separated timing roles for this runner. The final 1000–1299 holdout is never used.
+
+Methods
+- B: constant 2 m; C: explicit C2 configuration; D: explicit D2 configuration and CachedNlpPlanner.
+- Default workload: 9 seeds x 3 methods x reactive only = 27 partial cases.
+- Trace OFF. Failures, early emergency exits, solver failures and common fallback records are retained. Runtime-error cases have an error/traceback and no invented plan measurements.
+- Per-case JSONL is appended, flushed and fsynced immediately. Interrupted incomplete cases explicitly state that per-plan rows were not retained; completed earlier cases remain reusable.
+- Grid B and C get separate profiles because their margin computations have different cost even at equal counts. Features: candidate count, sampled interaction work and interval work.
+- D features: candidate count, IPOPT iterations, graph builds, solver failures, sampled work and interval work. Missing iteration counts remain unavailable and are excluded with a reason, never set to zero.
+- Nonnegative least squares with scaled columns fits nonnegative intercept/coefficients. Calibration adds max(0, empirical higher 95th percentile of all signed actual-minus-predicted residuals) to the intercept. Validation never changes coefficients.
+- Cold graph construction is included in fitting. First plan of each case and any later D graph build are reported separately from steady calls. Initial solver compilation cost is consequently retained rather than hidden.
+- Report p50/p95/p99 actual/predicted time, signed residuals, MAE, RMSE, underprediction count/rate, actual deadline exceedances, and cold/steady counts. Raw actual times with unavailable regression features are separately summarized.
+- Rank-deficient fitting is reported explicitly; correlated per-plan samples do not establish probabilistic timing guarantees.
+
+Outputs
+contract.json: full source/config/environment signature and fixed protocol.
+cases.jsonl: all retained attempts, complete planner rows, outcomes, failures and timings.
+profile_B.json, profile_C.json, profile_D.json: stage7_latency_profile_v1.
+If re-fitting changes a pre-existing profile, the previous file is preserved and a content-hash-suffixed new file is written.
+D output includes nlp_backend and planner_backend = CachedNlpPlanner for backend validation in the loader.
+
+Status is always experimental/prototype, even if observed validation underprediction is <=5%. It is restricted to this host, partial zero-delay workload and configurations. Laptop timing requires remeasurement. Tracking coverage must be revalidated after applying a new latency profile.
+
+Pre-measurement contract alignment: all arms receive CandidateGrid(deadline_completion_path=True), horizon 7 s, route restriction None, traffic_carry_endpoint=False and noise none, matching the current B/C/D functional batch. The full candidate-grid configuration is in contract.json. Source signatures also include config JSON files.

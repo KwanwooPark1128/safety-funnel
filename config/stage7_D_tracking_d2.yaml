@@ -1,0 +1,35 @@
+schema_version: 1
+kind: stage7_D_own_tracking
+epsilon: 0.05
+status: experimental_D_own_tracking_no_latency_no_traffic
+calibration_seed_range:
+- 9100
+- 9499
+n_attempted: 400
+n_success: 400
+order_statistic: 398
+tracking_bound_m:
+- 0.0971259098118793
+- 0.34377162304323416
+time_s:
+- 0.0
+- 0.02
+- 7.0
+tracking_longitudinal_m:
+- 0.0
+- 0.0971259098118793
+- 0.0971259098118793
+tracking_lateral_m:
+- 0.0
+- 0.34377162304323416
+- 0.34377162304323416
+nlp_source_sha256: 732e4e7f0e6fd7e34e80847af30d2aa92864cab982279296400efdace0cb99ca
+source_manifest_sha256: 473c437c56c6bd059b16bad5d705cdb0a655ce86a5bb84345abe30ab28904536
+validation_accessed_at_fit: false
+scope: successful cold-start no-traffic D plans; no computational latency
+tolerance_source_confidence: 0.95
+validation_seed_range:
+- 10000
+- 10399
+prior_validation_exposure: 9500..9899 used for D2 selection
+calibration_input_sha256: 317a83e1676bd58467d5996ac0d62348e883983b2c4c378537a8d6358c11f7f9

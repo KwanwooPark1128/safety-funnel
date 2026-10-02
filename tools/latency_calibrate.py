@@ -1,9 +1,9 @@
-"""Measure seconds per planner work unit -- the one number that turns work into delay.
+"""Measure the legacy no-traffic affine planner delay on an idle machine.
 
-src/sim/latency.py applies delay = work_units * SECONDS_PER_WORK_UNIT so that a
-run reproduces on any machine. That constant is measured here, on the
-reference machine, with nothing else running, and then frozen by hand into
-latency.py and config/constants.md.
+src/sim/latency.py applies delay = SECONDS_FIXED + work_units *
+SECONDS_PER_WORK_UNIT so that a run reproduces on any machine. This script
+does not exercise traffic actors or interval-gap checking and cannot calibrate
+their new work components. Do not use its fit for a traffic real-time claim.
 
 Probe states span the dropping lane and exiD's entry speeds. Each state is
 planned once to warm up and then timed `--repeats` times; the per-state median

@@ -1,12 +1,18 @@
 # Scenario splits and traffic modes. Design doc v6.0.
 #
-# This file is the contract: seeds, strata and traffic semantics are fixed HERE,
-# before any results exist, so "what we tuned on" and "what we report" can never
-# blur. Changing a seed range or a mode after held-out has been run means saying
-# so in the report and regenerating seeds.
+# This file is the current design contract. Split seed ranges are reserved here;
+# the provisional design generator has been revised after integration pilots.
+# Every generator revision invalidates earlier design pilot/preflight outputs.
+# Any revision after held-out evaluation must be disclosed and evaluated again.
 #
-# Generator not implemented yet -- week 5. The definitions are frozen now because
-# Q4 has to be fixed before results.
+# The provisional design generator is in src/eval/scenarios.py. It samples exiD
+# marginal summaries conditional on observed successful merges, not joint tracks.
+# Named target-vehicle speeds are conditionally redrawn into the declared
+# 20.1–30.6 m/s interval; speed-condition rejection counts are recorded.
+# A no-traffic reference defines the crossing frame for target gaps; constant
+# velocity back-projects target actors to t=0, sometimes into an explicit
+# upstream 1D mainline segment (s<0). Its initial reference feasibility check
+# does not establish closed-loop completion. Held-out generation is open.
 
 version: 2
 
@@ -27,21 +33,19 @@ road:
   drop_at_m: 260.0          # the dropping lane ends here -- the hard deadline
 
 # --- traffic ---------------------------------------------------------------- #
-# Mainline vehicles occupy ALL THREE through lanes, not just the one the ego
-# merges into. That is what makes longitudinal-only IDM an honest model rather
-# than a limitation: a lane-1 vehicle cannot courtesy-shift left when lane 2 is
-# occupied, so the absence of MOBIL is a property of the situation, not a gap in
-# the model. Lane-2 density is a parameter, so "could have moved over" and
-# "could not" are both reachable.
+# Mainline vehicles may be sampled into any of the three through lanes.
+# Individual scenes do not guarantee that every lane is occupied. IDM handles
+# longitudinal following only; omitting courtesy lane changes (MOBIL) is a
+# model limitation even where an adjacent lane is open. Report it as such.
 traffic:
   model: idm                # parameters fitted from exiD, see config/idm_params.yaml
-  lane_change: false        # no MOBIL -- see note above; week 13 stretch
+  lane_change: false        # no MOBIL; explicit model limitation
   # MEASURED: in 13.8% of exiD merges the mainline vehicle beside-and-behind the
   # merging car 4 s before the crossing changed lane between then and 1 s after
   # it (config/exid_merge.yaml, yielding.courtesy_lane_change). Some of those
   # were overtaking anyway, so this is an upper bound on courtesy lane changes
   # -- the size of what "no MOBIL" leaves out, reported as a limit, not hidden.
-  occupy_lanes: [0, 1, 2]
+  occupy_lanes: [0, 1, 2]  # eligible lanes, not guaranteed occupied per scene
   # Vehicles per km per lane, exiD mainline p5-p95 (was an invented 0.3-0.9
   # "density" with no unit).
   lane_density_veh_per_km: {min: 2.2, max: 10.7, median: 5.1}
@@ -121,7 +125,9 @@ randomise:
   # The whole mainline is faster (p5-p95 16.7-37.7 m/s): outer lanes run
   # quicker, which matters once lanes 1 and 2 are populated.
   mainline_speed: {min: 20.1, max: 30.6, median: 24.2, units: m/s}
-  # lane_density_veh_per_km x 3 lanes x 0.4 km of road: 2.6-12.8. Was 4-8.
+  # Population draw from density x 3 lanes x 0.4 km: 2.6-12.8, rounded and
+  # clipped to 3-13. CV back-projection can place named target actors at s<0,
+  # so fewer than 3 vehicles may initially lie within the rendered [0,400] m.
   mainline_count: {min: 3, max: 13}
   # Length of acceleration lanes that end, 17 of them over 6 locations. Was
   # 120-260. drop_at (260 m) stays above the p95 (249.5 m).

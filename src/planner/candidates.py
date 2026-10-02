@@ -277,6 +277,14 @@ class CandidateGrid:
     # it with margin; tools/horizon_sweep.py measures what 4-8 s cost and change.
     horizon: float = 7.0
     include_stop: bool = True
+    # Experimental extra endpoint; all ordinary feasibility checks still apply.
+    deadline_completion_path: bool = False
+    deadline_completion_buffer_m: float = 3.0
+    # Optional known route terminal set; never contains hidden traffic truth.
+    allowed_target_lane_indices: tuple[int, ...] | None = None
+    carry_extension_lengths_m: tuple[float, ...] = (0.0,)
+    prefer_minimum_carry_extension: bool = False
+    carry_min_duration_s: float = 0.0
 
     # Speed floor used to turn a duration into a distance. Below this the ego is
     # outside the scenario's operating range anyway, and L -> 0 would produce a
@@ -333,6 +341,15 @@ def generate(
         if abs(lane.index - here.index) <= 1 and bool(np.all(lane.exists_at(s0)))
     ]
 
+    if grid.allowed_target_lane_indices is not None:
+        allowed = grid.allowed_target_lane_indices
+        if (not isinstance(allowed, tuple) or not allowed
+                or any(isinstance(i, bool) or not isinstance(i, int) for i in allowed)
+                or len(set(allowed)) != len(allowed)
+                or not set(allowed) <= {lane.index for lane in road.lanes}):
+            raise ValueError("allowed_target_lane_indices must be unique known lane indices.")
+        lanes = [lane for lane in lanes if lane.index in allowed]
+
     committed = carry[0] if carry is not None and carry[1] > CARRY_MIN_LENGTH else None
 
     paths: list[PathCandidate] = []
@@ -346,8 +363,25 @@ def generate(
                 if s0 + L > road.drop_at:
                     continue
             paths.append(make_path(road, lane, s0, d0, dd0, ddd0, L))
+    if grid.deadline_completion_path and road.dropping.contains(d0):
+        available = road.drop_at - s0 - grid.deadline_completion_buffer_m
+        if available > CARRY_MIN_LENGTH:
+            for lane in lanes:
+                if lane.is_dropping or lane == committed:
+                    continue
+                if any(s0 + L > road.drop_at for L in grid.lengths_at(v0)):
+                    if not any(p.target_lane == lane and abs(p.L - available) < 1e-9 for p in paths):
+                        paths.append(make_path(road, lane, s0, d0, dd0, ddd0, available))
     if committed is not None and committed in lanes:
-        paths.append(make_path(road, committed, s0, d0, dd0, ddd0, carry[1]))
+        extensions = grid.carry_extension_lengths_m
+        if (not extensions or any(not np.isfinite(x) or x < 0.0 for x in extensions)
+                or len(set(extensions)) != len(extensions)):
+            raise ValueError("carry extensions must be unique finite nonnegative values.")
+        if not np.isfinite(grid.carry_min_duration_s) or grid.carry_min_duration_s < 0.0:
+            raise ValueError("carry minimum duration must be finite and nonnegative.")
+        base_length = max(carry[1], max(v0, grid.v_floor) * grid.carry_min_duration_s)
+        for extension in extensions:
+            paths.append(make_path(road, committed, s0, d0, dd0, ddd0, base_length + extension))
 
     speeds: list[SpeedProfile] = []
     for dv in grid.speed_offsets:

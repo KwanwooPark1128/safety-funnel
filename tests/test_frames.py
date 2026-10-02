@@ -28,6 +28,7 @@ from src.model.frames import (  # noqa: E402
     cog_to_rear_axle,
     footprint_corners,
     lateral_half_extent,
+    longitudinal_extents,
     rear_axle_to_cog,
     shift_along_heading,
 )
@@ -180,6 +181,32 @@ def test_lateral_extent_is_symmetric_in_sign():
     for psi in [0.1, 0.4, 1.0]:
         assert float(lateral_half_extent(psi, P)) == pytest.approx(
             float(lateral_half_extent(-psi, P)), abs=1e-12)
+
+
+def test_longitudinal_extents_preserve_cog_asymmetry_when_aligned():
+    fore, aft, _ = body_extents(P)
+    projected_fore, projected_aft = longitudinal_extents(0.0, P)
+
+    assert float(projected_fore) == pytest.approx(fore, abs=1e-12)
+    assert float(projected_aft) == pytest.approx(aft, abs=1e-12)
+    assert float(projected_aft) > float(projected_fore)
+
+
+def test_longitudinal_extents_include_slewed_corner_projection():
+    psi = np.array([0.0, 0.2, -0.2])
+    fore, aft, half_w = body_extents(P)
+    projected_fore, projected_aft = longitudinal_extents(psi, P)
+
+    np.testing.assert_allclose(
+        projected_fore,
+        fore * np.cos(psi) + half_w * np.abs(np.sin(psi)),
+        atol=1e-12,
+    )
+    np.testing.assert_allclose(
+        projected_aft,
+        aft * np.cos(psi) + half_w * np.abs(np.sin(psi)),
+        atol=1e-12,
+    )
 
 
 # --------------------------------------------------------------------------- #
