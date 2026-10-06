@@ -56,7 +56,8 @@ REPO = Path(__file__).resolve().parents[1]
 COLS = ("recordingId trackId frame xCenter yCenter heading width length "
         "lonVelocity latVelocity lonAcceleration traveledDistance "
         "latLaneCenterOffset laneWidth laneletId laneChange lonLaneletPos "
-        "laneletLength leadDHW leadDV leadId rearId leftLeadId leftRearId").split()
+        "laneletLength leadDHW leadDV leadId rearId leftLeadId leftRearId "
+        "rightLeadId rightRearId").split()
 
 # Held-out recordings for the IDM check: every fifth, so each location is in it.
 def is_held_out(rec: int) -> bool:
@@ -153,7 +154,7 @@ def load(root: Path, rec: int) -> tuple[dict, dict]:
     arr = np.loadtxt(io.StringIO(text), delimiter=",", skiprows=1, usecols=idx)
     cols = {c: arr[:, i] for i, c in enumerate(COLS)}
     for c in ("trackId", "frame", "laneletId", "laneChange", "leadId", "rearId",
-              "leftLeadId", "leftRearId"):
+              "leftLeadId", "leftRearId", "rightLeadId", "rightRearId"):
         cols[c] = cols[c].astype(np.int64)
 
     meta_lines = (root / "data" / f"{rec:02d}_recordingMeta.csv").read_text().splitlines()
@@ -369,6 +370,27 @@ def process(args) -> dict:
                 lr = [q for q in lr if q is not None]
                 ev["f_leader_min_acc"] = (float(np.min(c["lonAcceleration"][lr]))
                                           if lr else None)
+                # When it started braking, and what it could see at that moment:
+                # how far ahead the merging car was and how close to the line.
+                # The simulated yielding driver is triggered from these.
+                acc_f = c["lonAcceleration"][fr]
+                if np.any(acc_f < BRAKE):
+                    k_on = int(fr[int(np.argmax(acc_f < BRAKE))])
+                    ev["f_onset_rel_s"] = float(t[k_on] - t[i])
+                    je = rows.row(ego, int(c["frame"][k_on]))
+                    if je is not None:
+                        # Signed along the follower's heading: the merging car
+                        # may still be beside or behind it when it starts.
+                        h = np.radians(float(c["heading"][k_on]))
+                        ahead = float((c["xCenter"][je] - c["xCenter"][k_on]) * np.cos(h)
+                                      + (c["yCenter"][je] - c["yCenter"][k_on]) * np.sin(h))
+                        ev["f_onset_gap_m"] = ahead - 0.5 * (L_ego + float(c["length"][k_on]))
+                        if in_accel[je]:
+                            # latLaneCenterOffset is positive toward the left,
+                            # the target lane; the body edge is half a width out.
+                            ev["f_onset_ego_to_line_m"] = (0.5 * float(c["laneWidth"][je])
+                                                           - float(c["latLaneCenterOffset"][je])
+                                                           - 0.5 * float(c["width"][je]))
         # The mainline vehicle beside-and-behind the ego a little earlier: did it
         # move left out of the way (a courtesy lane change our traffic cannot do)?
         k_early = int(round(4.0 * fps))
@@ -381,6 +403,31 @@ def process(args) -> dict:
             if rr:
                 ev["courtesy_lc"] = bool(np.any(lc[rr] == 1))
         events.append(ev)
+
+    # ------------------------------------------------------------------ #
+    # Background for the yielding rate: the same test ("braked while its own
+    # leader did not", over YIELD_WINDOW_S) on cars in the same target lanelets
+    # with NOBODY in the lane to their right for the whole window -- no merging
+    # car to yield to. If this rate matches the followers', exiD shows no
+    # yielding beyond ordinary speed wobble. Sampled at 1 Hz.
+    # ------------------------------------------------------------------ #
+    k_back = int(round(YIELD_WINDOW_S * fps))
+    targets = np.isin(ll, np.unique(ll[cross])) & (c["frame"] % int(round(fps)) == 0)
+    bg_windows = bg_braked = 0
+    for r in np.nonzero(targets)[0].tolist():
+        k = int(tid[r])
+        if r - k_back < rows.start[k]:
+            continue
+        w = slice(r - k_back, r + 1)
+        if np.any(c["rightLeadId"][w] >= 0) or np.any(c["rightRearId"][w] >= 0):
+            continue
+        bg_windows += 1
+        if np.min(c["lonAcceleration"][w]) >= BRAKE:
+            continue
+        lr = [rows.row(int(a), int(q)) for a, q in zip(c["leadId"][w], c["frame"][w]) if a >= 0]
+        lr = [q for q in lr if q is not None]
+        if not lr or np.min(c["lonAcceleration"][lr]) > LEADER_QUIET:
+            bg_braked += 1
 
     # ------------------------------------------------------------------ #
     # Mainline: speed, density, lane width, accelerations. Sampled at 1 Hz.
@@ -457,6 +504,7 @@ def process(args) -> dict:
 
     return {
         "rec": rec, "loc": meta["location"], "events": events, "chains": chains,
+        "bg_windows": bg_windows, "bg_braked": bg_braked,
         "ml_speed": c["lonVelocity"][ml], "ml_width": c["laneWidth"][ml],
         "ml_acc": c["lonAcceleration"][ml], "merge_acc": c["lonAcceleration"][merging_rows],
         "density": density, "segments": fits, "validation": validation,
@@ -673,6 +721,23 @@ def main() -> None:
             "follower_braked": frac(braked),
             "braked_while_own_leader_did_not": frac(unexplained),
             "courtesy_lane_change": frac([e.get("courtesy_lc") for e in forced]),
+            # Same test, same lanes, nobody alongside to yield to.
+            "background_braked_while_own_leader_did_not": {
+                "fraction": round(sum(r["bg_braked"] for r in results)
+                                  / max(1, sum(r["bg_windows"] for r in results)), 3),
+                "n": int(sum(r["bg_windows"] for r in results)),
+            },
+            # The 2.0% that yielded on their own (src/traffic/ yielding layer):
+            "yielders": {
+                "min_acc_mps2": q([e["f_min_acc"] for e, u in zip(with_f, unexplained) if u]),
+                "onset_before_crossing_s": q([-e["f_onset_rel_s"] for e, u in zip(with_f, unexplained)
+                                              if u and "f_onset_rel_s" in e]),
+                "gap_to_merging_car_at_onset_m": q([e["f_onset_gap_m"] for e, u in zip(with_f, unexplained)
+                                                    if u and "f_onset_gap_m" in e], 1),
+                "merging_car_body_to_line_at_onset_m": q(
+                    [e["f_onset_ego_to_line_m"] for e, u in zip(with_f, unexplained)
+                     if u and "f_onset_ego_to_line_m" in e]),
+            },
         },
         "mainline": {
             "speed_mps": q(ml_speed),

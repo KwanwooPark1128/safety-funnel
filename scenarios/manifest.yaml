@@ -61,9 +61,13 @@ traffic:
   # anticipatory yielding by braking is uncommon on these roads; a lane change
   # out of the way (13.8%) is the more common courtesy. The yielding layer has
   # to be calibrated to THAT, not to an assumed cooperative driver.
+  # MEASURED 2026-10-06: the same test on cars in the same lanes with nobody
+  # beside them gives 0.5% -- ordinary speed wobble, which IDM traffic does not
+  # have. So 2.0 - 0.5 = 1.5% of target-lane cars yield, and they ease off at
+  # 0.61 m/s^2 (src/traffic/fleet.py, YieldRule.from_exid).
   yielding:
     enabled: true
-    courtesy_per_vehicle: sampled_from_fitted_distribution
+    courtesy_probability: exid_net_of_background   # 1.5%, fleet.courtesy_probability()
     observable_by_ego: false
 
   # TWO MODES. The second research question is whether the C-vs-D ranking
@@ -73,8 +77,9 @@ traffic:
     reactive:
       ego_visible_to_traffic: true
       note: >
-        Mainline vehicles treat the ego as a leader once it commits, so they
-        slow, open a gap, or refuse to.
+        Mainline vehicles treat the ego as a leader once its body reaches into
+        their lane and it is ahead of them, so they slow, open a gap, or
+        refuse to. Courteous ones (yielding, above) ease off before that.
 
     non_reactive:
       ego_visible_to_traffic: false

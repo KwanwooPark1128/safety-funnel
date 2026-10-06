@@ -589,6 +589,26 @@ lane around the merge in up to **13.8%** (an upper bound; some were overtaking
 anyway). The yielding layer is calibrated to that, not to a cooperative driver
 we would like to meet, and the absence of MOBIL is stated with its size.
 
+**Is the 2.0% yielding or noise?** (measured 2026-10-06) The same test on 28,426
+windows of cars in the same lanes with nobody beside them gives **0.5%**: real
+drivers' speed wobbles, and the −0.5 m/s² threshold catches some of it. The
+followers' 2.0% is four times that, so yielding is real, but only the
+difference, **1.5%**, belongs to it; IDM traffic has no wobble to add the rest
+to. The 71 yielders eased off rather than braked (median deepest deceleration
+0.61 m/s²), began with the merging car a median 30.4 m ahead (p5 8.2 m: it was
+always ahead; p95 101.9 m) and
+its body a median 0.64 m from the line. In `src/traffic/fleet.py` a courteous
+car eases off at 0.61 m/s² while the ego is at most 101.9 m ahead and within
+0.64 m of the line; every number is read from `config/exid_merge.yaml`. What
+exiD cannot tell: over half of the yielders were already braking when the 3 s
+window opened, so how EARLY yielding starts is censored.
+
+**The rest of the traffic model** (decided 2026-10-06). A car's desired speed is
+drawn above the speed it starts at (the IDM fit's own rule for followers);
+drawn independently, about one car in ten braked hard at t = 0 on an empty
+road. In reactive mode a car follows the ego once the ego's body reaches into
+its lane: geometry, no threshold to choose. Braking is capped at μg.
+
 **The IDM fit** (`config/idm_params.yaml`, 15,924 following segments). The v5.0
 plan declared a five-parameter fit on acceleration. It does not identify: 84% of
 vehicles ended with `s0` on the search box, 77% with `b`. So the fit was changed,

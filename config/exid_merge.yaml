@@ -2,7 +2,7 @@
 # Summary statistics only (dataset licence: no redistribution of tracks).
 generated_by: tools/exid_extract.py
 generated_on: '2026-10-06'
-code_commit: 519b865
+code_commit: 6e93075-dirty
 source:
   dataset: exiD
   release: v2.1
@@ -249,6 +249,42 @@ yielding:
   courtesy_lane_change:
     fraction: 0.138
     n: 3786
+  background_braked_while_own_leader_did_not:
+    fraction: 0.005
+    n: 28426
+  yielders:
+    min_acc_mps2:
+      p5: -1.13
+      p25: -0.75
+      p50: -0.61
+      p75: -0.54
+      p95: -0.52
+      mean: -0.69
+      n: 71
+    onset_before_crossing_s:
+      p5: 0.72
+      p25: 1.7
+      p50: 3.0
+      p75: 3.0
+      p95: 3.0
+      mean: 2.4
+      n: 71
+    gap_to_merging_car_at_onset_m:
+      p5: 8.2
+      p25: 15.9
+      p50: 30.4
+      p75: 59.3
+      p95: 101.9
+      mean: 41.0
+      n: 71
+    merging_car_body_to_line_at_onset_m:
+      p5: -0.4
+      p25: 0.03
+      p50: 0.64
+      p75: 0.99
+      p95: 1.48
+      mean: 0.56
+      n: 69
 mainline:
   speed_mps:
     p5: 16.71

@@ -2,7 +2,7 @@
 # Summary statistics only (dataset licence: no redistribution of tracks).
 generated_by: tools/exid_extract.py
 generated_on: '2026-10-06'
-code_commit: 519b865
+code_commit: 6e93075-dirty
 source:
   dataset: exiD
   release: v2.1
