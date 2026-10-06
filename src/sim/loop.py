@@ -48,6 +48,18 @@ one (planner/candidates.py, `carry`). Measured on the nine exiD-quantile starts
 
 The first plan is computed before t = 0 and is active from the start: the car
 is taken to have been following it already.
+
+How a run ends -- by what happened to the TRUE car, never by what the planner
+predicted (a run cut short on a prediction never shows the collision it
+feared, and the safety comparison loses its subject):
+  merged    the whole body inside a through lane, still there
+            `observe_after_merge` (7 s) later
+  off_road  the body crosses a road edge (the end of the lane included)
+  stopped   speed below `v_stopped`: safe, but the merge failed
+  timeout   `t_max`, the slow tail of real merges plus the observation
+A planner that finds nothing does not end the run: the declared fallback
+drives on and is counted. When traffic joins the loop, a collision (true bodies
+overlapping) also ends it, and two traffic cars colliding voids the scene.
 """
 from __future__ import annotations
 
@@ -87,7 +99,10 @@ class LoopConfig:
     plant_hz: float = 200.0
     tracker_hz: float = 50.0
     planner_hz: float = 10.0
-    t_max: float = 40.0
+    # exiD p99 from entering the acceleration lane to the end of the lane
+    # change, 12.6 s (config/exid_merge.yaml), plus `observe_after_merge`. A
+    # run still going then is slower than 99% of human merges.
+    t_max: float = 19.6
     noise: NoiseLevel = NOISE_LEVELS["none"]
     latency: LatencyModel = LatencyModel()
     seed: int = 0
@@ -97,8 +112,11 @@ class LoopConfig:
     # tyre model near standstill, Lecture 2/3 p.79) and is flagged void.
     v_void: float = 5.0
     v_stopped: float = 0.5
-    # Merged = in a through lane this far past the drop.
-    settle_after_drop: float = 40.0
+    # Merged = the whole body inside a through lane, still there this long
+    # after. The typical merge accident is the follower running into the car
+    # that just cut in, so the run goes on past the lane change. 7 s is the
+    # planning horizon: what one merge decision commits the car to.
+    observe_after_merge: float = 7.0
     # Trajectory stitching (Apollo defaults). stitch=False re-initialises every
     # plan from the measurement, kept only to show what that costs.
     stitch: bool = True
@@ -188,7 +206,8 @@ class LoopLog:
     fallbacks: int          # deadline-policy fallbacks (plan ran out)
     reinits: int            # plans started from the measurement, not stitched
     t_end: float
-    s_merged: float | None
+    s_merged: float | None   # where the whole body was first inside a through lane
+    t_merged: float | None   # and when (it stayed there from then on)
 
     def summary(self) -> dict:
         f = self.frames
@@ -198,6 +217,7 @@ class LoopLog:
         return {
             "outcome": self.outcome, "void": self.void, "t_end": round(self.t_end, 3),
             "s_merged": None if self.s_merged is None else round(self.s_merged, 1),
+            "t_merged": None if self.t_merged is None else round(self.t_merged, 2),
             "n_plans": len(self.plans), "deadline_misses": self.deadline_misses,
             "fallbacks": self.fallbacks, "reinits": self.reinits,
             "planner_fallbacks": int(sum(pl["planner_fallback"] for pl in self.plans)),
@@ -255,7 +275,7 @@ def run(road: MergeRoad, start: Start, cfg: LoopConfig = LoopConfig(),
 
     delta_cmd, a_cmd = 0.0, 0.0
     deadline_misses = fallbacks = reinits = 0
-    outcome, void, s_merged = "timeout", False, None
+    outcome, void, s_merged, t_merged = "timeout", False, None, None
     n_ticks = int(round(cfg.t_max / h))
 
     for k in range(n_ticks + 1):
@@ -311,12 +331,11 @@ def run(road: MergeRoad, start: Start, cfg: LoopConfig = LoopConfig(),
                          a_cmd, plant.a, s_ref, v_ref_t, d_ref, tr.d - d_ref, tr.s - s_ref,
                          lat.e_front, active_id, active.fallback))
 
+            # How the run ends: by what HAPPENED to the true car. Never by what
+            # the planner predicted, and never because the planner found nothing
+            # (the fallback drives on, counted in `plans`).
             if tr.v < cfg.v_void:
                 void = True
-            here = road.lane_at(tr.d, tr.s)
-            if s_merged is None and here is not None and not here.is_dropping \
-                    and abs(tr.d - here.d_center) < 0.3:
-                s_merged = tr.s
             ext = float(lateral_half_extent(tr.psi_rel, p))
             if tr.d + ext > road.d_left_edge or tr.d - ext < float(road.right_edge_at(tr.s)):
                 outcome = "off_road"
@@ -324,8 +343,14 @@ def run(road: MergeRoad, start: Start, cfg: LoopConfig = LoopConfig(),
             if tr.v < cfg.v_stopped:
                 outcome = "stopped"
                 break
-            if tr.s > road.drop_at + cfg.settle_after_drop and here is not None \
-                    and not here.is_dropping:
+            here = road.lane_at(tr.d, tr.s)
+            inside = (here is not None and not here.is_dropping
+                      and abs(tr.d - here.d_center) + ext <= 0.5 * here.width)
+            if not inside:
+                t_merged = s_merged = None
+            elif t_merged is None:
+                t_merged, s_merged = t, tr.s
+            elif t - t_merged >= cfg.observe_after_merge:
                 outcome = "merged"
                 break
 
@@ -335,4 +360,4 @@ def run(road: MergeRoad, start: Start, cfg: LoopConfig = LoopConfig(),
     frames = {n: arr[:, i] for i, n in enumerate(names)}
     return LoopLog(frames=frames, plans=plans, outcome=outcome, void=void,
                    deadline_misses=deadline_misses, fallbacks=fallbacks, reinits=reinits,
-                   t_end=float(frames["t"][-1]), s_merged=s_merged)
+                   t_end=float(frames["t"][-1]), s_merged=s_merged, t_merged=t_merged)

@@ -192,7 +192,10 @@ merge takes, the margin is the size of the gaps it decides about. Constant
 velocity predicts better than the fitted IDM at every horizon.
 
 **`make horizon`** — 4 to 8 s on the nine exiD-quantile starts: every horizon
-merges 9/9 with no fallback; planning time 9.9 → 11.3 ms (results/horizon_sweep.md).
+merges 9/9 with no fallback; the work per plan doubles from 4 to 8 s but the
+planning time barely moves, a fixed cost dominates (results/horizon_sweep.md;
+wall time follows the machine's load: 9.9 → 11.3 ms idle on 2026-09-27,
+15.5 → 15.7 ms on 2026-10-06 for the same work).
 The horizon is 7 s, to cover the 6.3 s median human lane change.
 
 **exiD** (93 recordings, 6,263 merges into lanes that end): acceleration lanes

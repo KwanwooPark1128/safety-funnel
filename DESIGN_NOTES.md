@@ -651,7 +651,21 @@ from the primary metric. RSS longitudinal is the single rule — lateral RSS, pr
 response and counterfactual avoidability are all cut.
 
 **Progress is a three-way outcome**, which a lane drop makes unambiguous:
-merged / stopped at the lane end / collided.
+merged / stopped at the lane end / collided. (Plus off_road and timeout, which
+should not happen and are reported if they do.)
+
+**A run ends on what happened, never on what was predicted** (decided
+2026-10-05, `src/sim/loop.py`). Merged means the whole body is inside a through
+lane and still there 7 s later: the typical merge accident, the follower running
+into the car that just cut in, happens after the lane change, so the run keeps
+going. A collision is true bodies overlapping. A planner that finds nothing does
+not end the run; the declared fallback drives on and the fallback is counted. An
+earlier draft (PR #1) ended a run the moment the planner predicted a conflict or
+failed to plan; every run then stopped before contact, the collision count was 0
+for every arm by construction, and S1/S3 had nothing to measure. Stopping at the
+lane end ends the run as a failed merge: exiD has no merging car below 0.5 m/s,
+and below 5 m/s the plant leaves its validity. The time limit is exiD's slow tail
+(p99 entry to end of lane change, 12.6 s) plus the 7 s observation, 19.6 s.
 
 **Interaction is a result, not a setting.** The claim that this project accounts
 for surrounding-vehicle behaviour has to be visible in a table, not argued in

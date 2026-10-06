@@ -46,6 +46,7 @@ from src.traffic.calibrate import (  # noqa: E402
     quintic_equivalent_T,
     simulate_follower,
 )
+from src.sim.loop import LoopConfig  # noqa: E402
 from src.traffic.idm import FIT_NAMES, TREIBER_2000, IDMParams  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
@@ -297,11 +298,16 @@ def process(args) -> dict:
         r0 = rows.start[ego]
         own = np.arange(r0, i)
         own_acc = own[in_accel[own]]
+        t_entry = None
         if own_acc.size:
             j = int(own_acc[0])
             lid = int(ll[j])
             if lid in geo["before"] and geo["before"][lid] + c["lonLaneletPos"][j] < ENTRY_NEAR_START_M:
                 ev["v_entry"] = float(c["lonVelocity"][j])
+                t_entry = float(t[j])
+                ev["t_in_lane"] = float(t[i]) - t_entry
+            # Did anyone come close to stopping before merging?
+            ev["v_min_lane"] = float(np.min(c["lonVelocity"][own_acc]))
 
         # Gaps in the target lane at the crossing frame, bumper to bumper.
         for role, other_id in (("lead", int(c["leadId"][i])), ("rear", int(c["rearId"][i]))):
@@ -320,6 +326,7 @@ def process(args) -> dict:
         # crossed: offset - w/2 while in the acceleration lane, offset + w/2 once
         # in the mainline. That line is fixed; a taper moves the OTHER edge, so
         # this does not mistake a narrowing lane for a lateral manoeuvre.
+        lc_end = None
         lo = i - 1
         while lo > r0 and in_accel[lo - 1] and lc[lo] == 0:
             lo -= 1
@@ -339,6 +346,12 @@ def process(args) -> dict:
                     ev["lc_window"] = win[1] - win[0]
                     ev["lc_peak"] = win[2]
                     ev["lc_shift"] = shift
+                    lc_end = win[1]
+        # Entry until the lane change is over: the end of the lateral pulse, or
+        # the crossing for a car the taper carried across. The loop's time limit
+        # is built from this (src/sim/loop.py).
+        if t_entry is not None:
+            ev["t_entry_to_lc_end"] = (lc_end if lc_end is not None else float(t[i])) - t_entry
 
         # Did the target-lane follower act before the ego entered its lane?
         f = int(c["rearId"][i])
@@ -571,6 +584,12 @@ def main() -> None:
                                                or e["f_leader_min_acc"] > LEADER_QUIET)
                    for e in with_f]
 
+    # The loop's time limit needs the slow tail, not just p95.
+    t_lane = np.array([e["t_in_lane"] for e in forced if "t_in_lane" in e])
+    t_done = np.array([e["t_entry_to_lc_end"] for e in forced if "t_entry_to_lc_end" in e])
+    v_min = np.array([e["v_min_lane"] for e in forced if "v_min_lane" in e])
+    loop_cfg = LoopConfig()
+
     ml_speed = np.concatenate([r["ml_speed"] for r in results])
     density = np.concatenate([r["density"] for r in results])
 
@@ -588,6 +607,12 @@ def main() -> None:
                          "a forced merge, the scenario modelled here",
             "merge": "laneChange==1 from an acceleration lanelet into a mainline lanelet",
             "gap": "bumper to bumper, target lane, at the crossing frame",
+            "time_in_lane": f"first frame within {ENTRY_NEAR_START_M:g} m of the lane start "
+                            "to the crossing frame",
+            "time_entry_to_lane_change_end": "same start, to the end of the lane-change "
+                                             "window (the crossing if the taper carried the car)",
+            "min_speed_in_lane": "lowest longitudinal speed in the acceleration lane "
+                                 "before the crossing",
             "lane_change_window": f"lateral speed above {int(100 * 0.1)}% of its peak, "
                                   "pulse through the crossing, peak >= 0.3 m/s",
             "quintic_T": f"window / {QUINTIC_WINDOW_FRACTION:.4f} -- the quintic "
@@ -609,6 +634,21 @@ def main() -> None:
             "entry_speed_mps": q([e.get("v_entry") for e in forced]),
             "merge_speed_mps": q([e["v"] for e in forced]),
             "remaining_at_merge_m": q([e["remaining"] for e in forced], 1),
+            "time_in_lane_s": {**q(t_lane, 1),
+                               "p99": round(float(np.percentile(t_lane, 99)), 1),
+                               "max": round(float(np.max(t_lane)), 1)},
+            "time_entry_to_lane_change_end_s": {**q(t_done, 1),
+                                                "p99": round(float(np.percentile(t_done, 99)), 1),
+                                                "max": round(float(np.max(t_done)), 1)},
+            "min_speed_in_lane_mps": {
+                **q(v_min),
+                "p1": round(float(np.percentile(v_min, 1)), 2),
+                "min": round(float(np.min(v_min)), 2),
+                # A negative longitudinal speed is a tracking artefact, not a car
+                # reversing on a motorway ramp; counted so it is not mistaken for one.
+                "negative_artefacts": int(np.sum(v_min < 0.0)),
+                f"below_v_void_{loop_cfg.v_void:g}": frac(v_min < loop_cfg.v_void),
+                f"below_v_stopped_{loop_cfg.v_stopped:g}": frac(v_min < loop_cfg.v_stopped)},
             "fraction_of_lane_used": q([e["pos"] / e["chain"] for e in forced if e["chain"] > 0]),
             "lane_width_at_crossing_m": q([e["width_at_cross"] for e in forced]),
         },

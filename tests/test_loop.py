@@ -9,13 +9,19 @@ and then falls back, and stitching is what keeps the planner feasible.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
+import yaml
 
+from src.model.frames import lateral_half_extent
+from src.model.params import REFERENCE_CAR
 from src.road import MergeRoad
 from src.sim.latency import LatencyModel
 from src.sim.loop import LoopConfig, Start, run
 from src.sim.sensor import NOISE_LEVELS
+from src.tracker.stanley import wrap
 
 ROAD = MergeRoad()
 H = 1.0 / 200.0
@@ -42,6 +48,36 @@ def test_the_loop_merges_from_real_entry_speeds(v0):
     # Never off the plan by more than the room between the car's side and the
     # lane line: (lane width - car width) / 2. Geometry, not a tuned bound.
     assert s["e_lat_max"] < 0.5 * (ROAD.lane_width - 1.8)
+
+
+def test_merged_means_the_whole_body_stayed_in_a_through_lane():
+    """Merged is judged on the true body, and only after watching it for
+    `observe_after_merge`: the cut-in-then-rear-ended accident happens after the
+    lane change, not during it."""
+    cfg = LoopConfig()
+    log = run(ROAD, Start(s0=40.0, d0=ROAD.dropping.d_center, v0=21.0), cfg)
+    assert log.outcome == "merged"
+    # Ends one tracker step (4 plant ticks) after the observation window closes, at most.
+    held = log.t_end - log.t_merged
+    assert cfg.observe_after_merge - 1e-9 <= held <= cfg.observe_after_merge + 4 * H + 1e-9
+
+    f = log.frames
+    lane = ROAD.through[0]
+    psi_rel = np.array([wrap(a - float(ROAD.lane_heading(s))) for a, s in zip(f["psi"], f["s"])])
+    spill = np.abs(f["d"] - lane.d_center) + lateral_half_extent(psi_rel, REFERENCE_CAR) \
+        - 0.5 * lane.width
+    after = f["t"] >= log.t_merged
+    assert np.all(spill[after] <= 1e-9)
+    assert np.any(spill[~after] > 0.0)       # it was not already inside before
+
+
+def test_the_time_limit_is_the_slow_tail_of_real_merges_plus_the_observation():
+    """t_max = exiD p99 of lane entry -> end of the lane change, + 7 s observation.
+    A run still going then is slower than 99% of human merges."""
+    with open(Path(__file__).resolve().parents[1] / "config" / "exid_merge.yaml") as fh:
+        p99 = yaml.safe_load(fh)["merges"]["time_entry_to_lane_change_end_s"]["p99"]
+    cfg = LoopConfig()
+    assert cfg.t_max == pytest.approx(p99 + cfg.observe_after_merge)
 
 
 def test_same_seed_same_run_even_with_noise():
@@ -78,6 +114,9 @@ def test_a_slow_planner_misses_deadlines_then_falls_back():
     assert log.deadline_misses > 0
     assert log.fallbacks >= 1
     assert log.frames["fallback"].any()
+    # The fallback drove on: a planner in trouble does not end the run.
+    assert log.t_end == pytest.approx(8.0)
+    assert log.outcome == "timeout"
 
 
 def test_stitching_is_what_keeps_the_planner_feasible():

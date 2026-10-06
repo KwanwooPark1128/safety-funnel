@@ -22,8 +22,8 @@ Worst case by entry speed (max lateral / max longitudinal):
 
 | noise | lateral p95 | lateral max | longitudinal p95 | longitudinal max | merged | planner fallbacks |
 |---|---|---|---|---|---|---|
-| none | 0.079 | 0.081 | 0.105 | 0.105 | 4/4 | 0 |
-| small | 0.101 | 0.109 | 0.169 | 0.169 | 12/12 | 0 |
+| none | 0.078 | 0.081 | 0.105 | 0.105 | 4/4 | 0 |
+| small | 0.099 | 0.109 | 0.169 | 0.169 | 12/12 | 0 |
 | large | 0.137 | 0.204 | 0.234 | 0.234 | 12/12 | 0 |
 
 Part 2 reports the worst run's p95 and max.
