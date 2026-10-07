@@ -46,6 +46,7 @@ class Car:
     driver: IDMParams
     courteous: bool = False  # hidden from the ego: it sees behaviour, not intent
     a: float = 0.0         # acceleration applied over the last step [m/s^2]
+    width: float = REFERENCE_CAR.width   # [m]
 
     @property
     def front(self) -> float:
@@ -174,6 +175,22 @@ class TrafficFleet:
                     and self._ego_body_to_line(ego) <= self.yield_rule.body_to_line):
                 a = min(a, -self.yield_rule.decel)
             out[i] = max(a, -self.brake_cap)
+        return out
+
+    def collisions(self) -> list[tuple[int, int]]:
+        """(follower id, leader id) for every pair of traffic cars that overlap.
+
+        Cars never leave their lane, so only same-lane pairs can touch.
+        """
+        out = []
+        by_lane: dict[int, list[Car]] = {}
+        for car in self.cars:
+            by_lane.setdefault(car.lane, []).append(car)
+        for cars in by_lane.values():
+            cars.sort(key=lambda c: c.s)
+            for back, front in zip(cars, cars[1:]):
+                if front.rear < back.front:
+                    out.append((back.id, front.id))
         return out
 
     def step(self, dt: float, ego: EgoView | None) -> None:

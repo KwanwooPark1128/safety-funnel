@@ -54,12 +54,17 @@ predicted (a run cut short on a prediction never shows the collision it
 feared, and the safety comparison loses its subject):
   merged    the whole body inside a through lane, still there
             `observe_after_merge` (7 s) later
+  collision the ego's true body overlaps a traffic car (sim/contact.py); or,
+            in REACTIVE traffic, two traffic cars collide -- the ego is in the
+            world they reacted to, so the crash is one it set off ("induced")
   off_road  the body crosses a road edge (the end of the lane included)
   stopped   speed below `v_stopped`: safe, but the merge failed
   timeout   `t_max`, the slow tail of real merges plus the observation
+  invalid_scene  two traffic cars collide in NON-REACTIVE traffic: the ego is
+            invisible, so that is the ego-free world crashing -- a bad scene,
+            which the scene generator is to reject before any run
 A planner that finds nothing does not end the run: the declared fallback
-drives on and is counted. When traffic joins the loop, a collision (true bodies
-overlapping) also ends it, and two traffic cars colliding voids the scene.
+drives on and is counted.
 """
 from __future__ import annotations
 
@@ -77,11 +82,13 @@ from ..planner.search import fallback_plan, plan
 from ..road.road import MergeRoad
 from ..tracker import Reference, SpeedController, SpeedGains, StanleyGains, stanley
 from ..tracker.stanley import wrap
+from ..traffic.fleet import TrafficFleet
+from .contact import ego_hits, ego_view, side_hit
 from .latency import LatencyModel
 from .plant import Plant, PlantConfig
 from .sensor import NOISE_LEVELS, NoiseLevel, Sensor
 
-OUTCOMES = ("merged", "stopped", "off_road", "timeout")
+OUTCOMES = ("merged", "collision", "off_road", "stopped", "timeout", "invalid_scene")
 
 
 @dataclass(frozen=True)
@@ -208,6 +215,8 @@ class LoopLog:
     t_end: float
     s_merged: float | None   # where the whole body was first inside a through lane
     t_merged: float | None   # and when (it stayed there from then on)
+    collision: dict | None = None   # t, car, induced, mode, ego_part (sim/contact.py)
+    traffic: dict | None = None     # ids, lane, then t/s/v/a on the tracker clock
 
     def summary(self) -> dict:
         f = self.frames
@@ -216,6 +225,7 @@ class LoopLog:
         lat = np.array([pl["latency_s"] for pl in self.plans])
         return {
             "outcome": self.outcome, "void": self.void, "t_end": round(self.t_end, 3),
+            "collision": self.collision,
             "s_merged": None if self.s_merged is None else round(self.s_merged, 1),
             "t_merged": None if self.t_merged is None else round(self.t_merged, 2),
             "n_plans": len(self.plans), "deadline_misses": self.deadline_misses,
@@ -230,7 +240,12 @@ class LoopLog:
 
 # --------------------------------------------------------------------------- #
 def run(road: MergeRoad, start: Start, cfg: LoopConfig = LoopConfig(),
-        p: VehicleParams = REFERENCE_CAR) -> LoopLog:
+        p: VehicleParams = REFERENCE_CAR, traffic: TrafficFleet | None = None) -> LoopLog:
+    """One closed-loop run. `traffic` is advanced in place; pass a fresh fleet per run.
+
+    The planner does not see traffic yet (week 6, the gap check); traffic
+    already sees the ego in reactive mode, and contact is judged here.
+    """
     track_every, plan_every = cfg.ratios()
     h = 1.0 / cfg.plant_hz
     dt_track = track_every * h
@@ -276,7 +291,18 @@ def run(road: MergeRoad, start: Start, cfg: LoopConfig = LoopConfig(),
     delta_cmd, a_cmd = 0.0, 0.0
     deadline_misses = fallbacks = reinits = 0
     outcome, void, s_merged, t_merged = "timeout", False, None, None
+    collision = None
     n_ticks = int(round(cfg.t_max / h))
+
+    # Traffic, logged on the tracker clock in the fleet's (fixed) car order.
+    lane_d = {lane.index: lane.d_center for lane in road.through}
+    traffic_rows: dict[str, list] = {"t": [], "s": [], "v": [], "a": []}
+
+    def log_traffic(t_now: float) -> None:
+        traffic_rows["t"].append(t_now)
+        traffic_rows["s"].append([c.s for c in traffic.cars])
+        traffic_rows["v"].append([c.v for c in traffic.cars])
+        traffic_rows["a"].append([c.a for c in traffic.cars])
 
     for k in range(n_ticks + 1):
         t = k * h
@@ -336,6 +362,29 @@ def run(road: MergeRoad, start: Start, cfg: LoopConfig = LoopConfig(),
             # (the fallback drives on, counted in `plans`).
             if tr.v < cfg.v_void:
                 void = True
+            if traffic is not None:
+                log_traffic(t)
+                hit = [c for c in traffic.cars
+                       if ego_hits(tr.s, tr.d, tr.psi_rel, p, c, lane_d[c.lane])]
+                if hit:
+                    c = hit[0]
+                    outcome = "collision"
+                    collision = {"t": t, "car": c.id, "induced": False, "mode": traffic.mode,
+                                 "ego_part": side_hit(tr.s, c)}
+                    break
+                pairs = traffic.collisions()
+                if pairs:
+                    # Reactive: the ego is in the world those cars reacted to, so
+                    # this is a crash it set off. Non-reactive: the ego is
+                    # invisible, the world is the ego-free one, and a crash in it
+                    # says the scene was bad, not the ego.
+                    if traffic.mode == "reactive":
+                        outcome = "collision"
+                        collision = {"t": t, "car": pairs[0][0], "induced": True,
+                                     "mode": traffic.mode, "ego_part": None, "pair": pairs[0]}
+                    else:
+                        outcome = "invalid_scene"
+                    break
             ext = float(lateral_half_extent(tr.psi_rel, p))
             if tr.d + ext > road.d_left_edge or tr.d - ext < float(road.right_edge_at(tr.s)):
                 outcome = "off_road"
@@ -354,10 +403,20 @@ def run(road: MergeRoad, start: Start, cfg: LoopConfig = LoopConfig(),
                 outcome = "merged"
                 break
 
+            # Traffic moves on the tracker clock, seeing the ego's TRUE body
+            # (reactive) or nothing (non-reactive).
+            if traffic is not None:
+                traffic.step(dt_track, ego_view(tr.s, tr.d, tr.v, tr.psi_rel, p))
+
         plant.step(a_cmd, delta_cmd)
 
     arr = np.array(rows, dtype=float)
     frames = {n: arr[:, i] for i, n in enumerate(names)}
+    traffic_log = None
+    if traffic is not None:
+        traffic_log = {"ids": [c.id for c in traffic.cars], "lane": [c.lane for c in traffic.cars],
+                       **{k: np.array(v) for k, v in traffic_rows.items()}}
     return LoopLog(frames=frames, plans=plans, outcome=outcome, void=void,
                    deadline_misses=deadline_misses, fallbacks=fallbacks, reinits=reinits,
-                   t_end=float(frames["t"][-1]), s_merged=s_merged, t_merged=t_merged)
+                   t_end=float(frames["t"][-1]), s_merged=s_merged, t_merged=t_merged,
+                   collision=collision, traffic=traffic_log)

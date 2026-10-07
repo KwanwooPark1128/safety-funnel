@@ -678,7 +678,12 @@ should not happen and are reported if they do.)
 2026-10-05, `src/sim/loop.py`). Merged means the whole body is inside a through
 lane and still there 7 s later: the typical merge accident, the follower running
 into the car that just cut in, happens after the lane change, so the run keeps
-going. A collision is true bodies overlapping. A planner that finds nothing does
+going. A collision is true bodies overlapping (`src/sim/contact.py`: the ego as
+a rectangle turned by its heading, traffic as lane-aligned rectangles, checked
+at 50 Hz). Two traffic cars colliding counts against the ego in reactive
+traffic, where the ego is part of the world they reacted to ("induced"), and
+marks the scene invalid in non-reactive traffic, where that world is the
+ego-free one (decided 2026-10-06). A planner that finds nothing does
 not end the run; the declared fallback drives on and the fallback is counted. An
 earlier draft (PR #1) ended a run the moment the planner predicted a conflict or
 failed to plan; every run then stopped before contact, the collision count was 0
@@ -804,3 +809,4 @@ pointer back here, so this table is the single place the plan lives.
 | Tracker rate | The 50 Hz argument rests on LQR poles; the tracker is Stanley. Recompute with Stanley, or sweep 20/50/100 Hz in the loop. |
 | Planner rate | 10 Hz still rests on a slide the same lecture says is not a justification. The 5/10/20/40 Hz sweep is now runnable. |
 | Sensor error correlation | White noise at 50 Hz is the kind the actuator filters out best; a localiser's error is correlated. `Sensor(tau_corr=...)` exists; it needs a number. |
+| Scene generator: ego-free world must not crash | **Required** (decided 2026-10-06). The loop counts two traffic cars colliding in reactive traffic as a crash the ego set off. That is only true if the same scene, run with the ego invisible, does not crash; the generator must run it so and reject the scene if it does. |
