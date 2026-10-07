@@ -77,6 +77,7 @@ import numpy as np
 from ..model.frames import lateral_half_extent
 from ..model.params import REFERENCE_CAR, VehicleParams
 from ..planner.candidates import CandidateGrid
+from ..planner.conflict import MarginProfile
 from ..planner.envelope import Envelope
 from ..planner.search import fallback_plan, plan
 from ..road.road import MergeRoad
@@ -133,6 +134,8 @@ class LoopConfig:
     stanley: StanleyGains = StanleyGains()
     speed: SpeedGains = SpeedGains()
     grid: CandidateGrid = field(default_factory=CandidateGrid)
+    # The arm: zero is A; B and C are built in src/funnel/ (planner/conflict.py).
+    margin: MarginProfile = field(default_factory=MarginProfile.zero)
 
     def ratios(self) -> tuple[int, int]:
         track = self.plant_hz / self.tracker_hz
@@ -243,8 +246,9 @@ def run(road: MergeRoad, start: Start, cfg: LoopConfig = LoopConfig(),
         p: VehicleParams = REFERENCE_CAR, traffic: TrafficFleet | None = None) -> LoopLog:
     """One closed-loop run. `traffic` is advanced in place; pass a fresh fleet per run.
 
-    The planner does not see traffic yet (week 6, the gap check); traffic
-    already sees the ego in reactive mode, and contact is judged here.
+    The planner sees the traffic each cycle and keeps the arm's margin
+    (`cfg.margin`) from it; traffic sees the ego in reactive mode; contact is
+    judged here on the true bodies.
     """
     track_every, plan_every = cfg.ratios()
     h = 1.0 / cfg.plant_hz
@@ -259,9 +263,13 @@ def run(road: MergeRoad, start: Start, cfg: LoopConfig = LoopConfig(),
     envelope = Envelope(p, road)
 
     def make_plan(rs: RoadState, acc0: float, carry=None):
+        # The planner sees the cars as they are now (fleet.observe: position,
+        # speed, size -- never a driver's parameters) and predicts them itself.
+        actors = traffic.observe() if traffic is not None else ()
         t_wall = time.perf_counter()
         pl = plan(road, s0=rs.s, d0=rs.d, v0=rs.v, acc0=acc0, v_ref=v_ref, dd0=rs.dd,
-                  ddd0=rs.ddd, envelope=envelope, grid=cfg.grid, params=p, carry=carry)
+                  ddd0=rs.ddd, envelope=envelope, grid=cfg.grid, params=p, carry=carry,
+                  actors=actors, margin=cfg.margin)
         return pl, time.perf_counter() - t_wall
 
     plans: list[dict] = []
@@ -272,6 +280,8 @@ def run(road: MergeRoad, start: Start, cfg: LoopConfig = LoopConfig(),
                       "latency_s": t_rel - t_obs, "latency_ticks": ticks,
                       "work_units": d.work_units, "wall_s": wall,
                       "n_candidates": d.n_candidates, "n_survivors": d.n_survivors,
+                      "traffic_work": d.traffic_work,
+                      "rejected_traffic": d.rejections.get("traffic", 0),
                       "planner_fallback": d.fallback, "forced_fallback": fallback_forced,
                       "target_lane": pl.trajectory.candidate.path.target_lane.index})
 

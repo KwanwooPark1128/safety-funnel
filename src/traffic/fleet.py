@@ -29,6 +29,7 @@ import numpy as np
 import yaml
 
 from ..model.params import REFERENCE_CAR
+from ..planner.conflict import Actor
 from ..road.road import MergeRoad
 from .idm import IDMParams, idm_accel
 
@@ -67,17 +68,6 @@ class EgoView:
     fore: float       # CoG to the front of the body, along the lane [m]
     aft: float        # CoG to the back of the body, along the lane [m]
     half_lat: float   # half the body's extent across the lane [m]
-
-
-@dataclass(frozen=True)
-class Actor:
-    """What the ego's planner may know about a car: where it is and how fast."""
-
-    id: int
-    lane: int
-    s: float
-    v: float
-    length: float
 
 
 @lru_cache(maxsize=1)
@@ -142,7 +132,9 @@ class TrafficFleet:
 
     # ------------------------------------------------------------------ #
     def observe(self) -> tuple[Actor, ...]:
-        return tuple(Actor(c.id, c.lane, c.s, c.v, c.length) for c in self.cars)
+        """What the ego's planner may know: lane, position, speed, size. Never
+        the driver's parameters or whether it is courteous."""
+        return tuple(Actor(c.id, c.lane, c.s, c.v, c.length, c.width) for c in self.cars)
 
     def _ego_in_lane(self, ego: EgoView, lane: int) -> bool:
         d = self.road.through[lane].d_center

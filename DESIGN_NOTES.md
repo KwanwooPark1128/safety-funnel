@@ -603,6 +603,23 @@ car eases off at 0.61 m/s² while the ego is at most 101.9 m ahead and within
 exiD cannot tell: over half of the yielders were already braking when the 3 s
 window opened, so how EARLY yielding starts is censored.
 
+**How the planner uses the traffic** (decided 2026-10-07, `src/planner/conflict.py`).
+Each cycle the planner takes the cars as they are (position, speed, size;
+exactly -- sensing error is centimetres, prediction error metres and already in
+the margin) and predicts them at constant velocity. A candidate is rejected if
+the ego's body, grown by the margin, overlaps a car's body at any 0.02 s sample
+of the 7 s horizon. The margin has two parts: `lon(τ)` in front and behind
+(own tracking + prediction of others), `lat(τ)` to the sides (own tracking only,
+traffic keeps lane). B and C share the measured `lat` and differ only in
+`lon`, so B vs C asks one question: a constant longitudinal margin against a
+measured one that grows with look-ahead. An earlier draft put B's constant on
+the sides too and treated a car as filling its whole lane; any B above 0.85 m
+then blocked the ego beside any car, and the B selection drifted to its
+smallest value. Responsibility follows RSS (Shalev-Shwartz et al. 2017): a car
+already behind the ego in the lane its whole body occupies keeps its own
+distance and is not checked; every other car is, the follower in the lane being
+cut into above all.
+
 **The rest of the traffic model** (decided 2026-10-06). A car's desired speed is
 drawn above the speed it starts at (the IDM fit's own rule for followers);
 drawn independently, about one car in ten braked hard at t = 0 on an empty
@@ -809,4 +826,5 @@ pointer back here, so this table is the single place the plan lives.
 | Tracker rate | The 50 Hz argument rests on LQR poles; the tracker is Stanley. Recompute with Stanley, or sweep 20/50/100 Hz in the loop. |
 | Planner rate | 10 Hz still rests on a slide the same lecture says is not a justification. The 5/10/20/40 Hz sweep is now runnable. |
 | Sensor error correlation | White noise at 50 Hz is the kind the actuator filters out best; a localiser's error is correlated. `Sensor(tau_corr=...)` exists; it needs a number. |
+| Latency of the traffic check | The work-unit latency model was calibrated with no traffic; the traffic check adds work proportional to candidates x samples x cars, counted separately as `traffic_work` (planning took 22–27 ms median with 7–15 cars against ~15 ms without, 2026-10-07). Calibrate it before any comparison that relies on latency. |
 | Scene generator: ego-free world must not crash | **Required** (decided 2026-10-06). The loop counts two traffic cars colliding in reactive traffic as a crash the ego set off. That is only true if the same scene, run with the ego invisible, does not crash; the generator must run it so and reject the scene if it does. |

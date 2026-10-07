@@ -13,12 +13,15 @@ import numpy as np
 from ..model.params import REFERENCE_CAR, VehicleParams
 from ..road.road import MergeRoad
 from .candidates import Candidate, CandidateGrid, Sampled, generate, make_path, make_speed
+from .conflict import Actor, MarginProfile, conflicts, responsible_for
 from .cost import CostBreakdown, CostWeights, evaluate
 from .envelope import Envelope, Verdict, rejection_histogram
 
 # Fallback deceleration. Comfortable maximum rather than emergency braking: the
 # fallback means "no plan is available", not "something is about to hit us".
 FALLBACK_DECEL = -4.0
+
+TRAFFIC = "traffic"   # rejection reason next to the envelope's six
 
 
 @dataclass(frozen=True)
@@ -35,11 +38,13 @@ class Diagnostics:
     # Wall-clock is logged separately by the loop; this is what stays identical
     # on another machine, which the reproducibility criterion needs.
     work_units: int
+    # Candidate samples x cars checked by the traffic check.
+    traffic_work: int = 0
 
     def as_row(self) -> dict:
         row = {"n_candidates": self.n_candidates, "n_survivors": self.n_survivors,
                "fallback": self.fallback, "method": self.method,
-               "work_units": self.work_units}
+               "work_units": self.work_units, "traffic_work": self.traffic_work}
         row.update({f"rej_{k}": v for k, v in self.rejections.items()})
         if self.cost is not None:
             row.update({f"cost_{k}": v for k, v in self.cost.as_dict().items()})
@@ -89,41 +94,57 @@ def plan(
     dt: float = 0.02,
     method: str = "grid",
     carry: tuple | None = None,
+    actors: tuple[Actor, ...] = (),
+    margin: MarginProfile | None = None,
 ) -> Plan:
     """One planning cycle. Lower cost wins; nothing survives means fallback.
 
     `carry` is the lane change under way, if any (candidates.generate).
+    `actors` are the other cars as observed now, and `margin` the arm's
+    clearance (planner/conflict.py); a candidate that passes the envelope but
+    would touch a car is rejected as "traffic".
     """
     if method != "grid":
         raise NotImplementedError(f"search method {method!r} lands in week 7")
 
     grid = grid or CandidateGrid()
     envelope = envelope or Envelope(params, road)
+    margin = margin or MarginProfile.zero()
 
     candidates = generate(road, s0=s0, d0=d0, v0=v0, acc0=acc0,
                           dd0=dd0, ddd0=ddd0, v_ref=v_ref, grid=grid, carry=carry)
     sampled = [c.sample(road, dt=dt, T=grid.horizon) for c in candidates]
     survivors, verdicts = envelope.filter(sampled)
+    rejections = rejection_histogram(verdicts)
 
-    # Work is what the planner actually evaluated, not what it kept.
-    work_units = len(sampled) * (len(sampled[0].t) if sampled else 0)
+    # Traffic last: the envelope is cheap and removes most candidates first.
+    checked = responsible_for(actors, road, s0, d0, dd0, params)
+    clear = [s for s in survivors if not conflicts(s, checked, road, params, margin)]
+    rejections[TRAFFIC] = len(survivors) - len(clear)
 
-    if not survivors:
+    # Work is what the planner actually evaluated, not what it kept. The
+    # traffic check is counted separately: it scales with the cars, and the
+    # latency model has not been calibrated on it yet (DESIGN_NOTES.md section 12).
+    n_samples = len(sampled[0].t) if sampled else 0
+    work_units = len(sampled) * n_samples
+    traffic_work = len(survivors) * n_samples * len(checked)
+
+    if not clear:
         return Plan(
             trajectory=fallback_plan(road, s0, d0, v0, acc0, grid.horizon, dt),
             diagnostics=Diagnostics(
-                n_candidates=len(sampled), n_survivors=0,
-                rejections=rejection_histogram(verdicts), cost=None,
-                fallback=True, method=method, work_units=work_units),
+                n_candidates=len(sampled), n_survivors=0, rejections=rejections, cost=None,
+                fallback=True, method=method, work_units=work_units,
+                traffic_work=traffic_work),
         )
 
-    scored = [(evaluate(s, road, v_ref, params.a_lat_max, weights), s) for s in survivors]
+    scored = [(evaluate(s, road, v_ref, params.a_lat_max, weights), s) for s in clear]
     best_cost, best = min(scored, key=lambda pair: pair[0].total)
 
     return Plan(
         trajectory=best,
         diagnostics=Diagnostics(
-            n_candidates=len(sampled), n_survivors=len(survivors),
-            rejections=rejection_histogram(verdicts), cost=best_cost,
-            fallback=False, method=method, work_units=work_units),
+            n_candidates=len(sampled), n_survivors=len(clear), rejections=rejections,
+            cost=best_cost, fallback=False, method=method, work_units=work_units,
+            traffic_work=traffic_work),
     )

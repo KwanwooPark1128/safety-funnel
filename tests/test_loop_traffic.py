@@ -1,6 +1,5 @@
-"""Traffic in the loop. The planner does not see it yet (week 6), so these
-scenes are built to show what the loop itself must get right: traffic does not
-disturb the ego until it touches it, contact ends the run, and the two modes
+"""Traffic in the loop: traffic does not disturb the ego until it matters, the
+planner keeps clear of what it can see, contact ends the run, and the two modes
 differ only in whether traffic reacts."""
 from __future__ import annotations
 
@@ -8,7 +7,7 @@ import numpy as np
 import pytest
 
 from src.road import MergeRoad
-from src.sim.loop import LoopConfig, Start, run
+from src.sim.loop import Start, run
 from src.traffic.fleet import Car, TrafficFleet
 from src.traffic.idm import IDMParams
 
@@ -43,14 +42,16 @@ def test_a_car_far_away_in_lane_two_changes_nothing():
     assert far.traffic["s"].shape == (far.frames["t"].size, 1)
 
 
-def test_driving_into_a_slow_car_ends_the_run_as_a_collision():
-    """The blind ego merges into lane 0 behind a car doing 10 m/s and runs into it."""
+@pytest.mark.parametrize("mode", ["reactive", "non_reactive"])
+def test_the_planner_keeps_clear_of_a_slow_car_it_can_see(mode):
+    """A car doing 10 m/s sits where the ego would merge at 21 m/s. Without the
+    traffic check the ego ran into it; with it, even at zero margin (arm A),
+    no candidate that touches it is ever chosen."""
     slow = Car(1, 0, 160.0, 10.0, 4.5, driver(10.0))
-    log = run(ROAD, START, traffic=fleet([slow]))
-    assert log.outcome == "collision"
-    assert log.collision["car"] == 1 and not log.collision["induced"]
-    assert log.collision["ego_part"] in ("front", "side")
-    assert log.t_end < LoopConfig().t_max
+    log = run(ROAD, START, traffic=fleet([slow], mode))
+    assert log.collision is None
+    assert log.outcome == "merged"
+    assert sum(pl["rejected_traffic"] for pl in log.plans) > 0     # it did have to avoid it
 
 
 def test_a_follower_brakes_for_the_ego_only_when_it_can_see_it():
