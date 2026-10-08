@@ -179,13 +179,15 @@ moves it, so the ego's own error is the car, not the measurement — and it is
 decimetres.
 
 **`make margin`** — the margin also has to cover where the OTHER cars will be.
-Prediction error measured on held-out exiD (`make prediction`,
-config/prediction_error.yaml), plus the ego's own tracking error, each at half
-of ε (results/margin_budget.md). Longitudinal margin at ε = 0.05:
+Prediction error measured on the TRAINING exiD recordings (`make prediction`,
+config/prediction_error.yaml; the held-out ones are kept to test it), plus the
+ego's own tracking error, each at half of ε (results/margin_budget.md,
+config/margins.yaml). Longitudinal margin at ε = 0.05:
 
-| τ | 1 s | 2 s | 3 s | 4 s | 5 s |
-|---|---|---|---|---|---|
-| margin | 0.59 m | 2.31 m | 4.70 m | 7.86 m | 11.66 m |
+| τ | 1 s | 2 s | 3 s | 4 s | 5 s | 7 s |
+|---|---|---|---|---|---|---|
+| arm C | 0.61 m | 2.39 m | 4.81 m | 7.99 m | 11.86 m | 21.55 m |
+| arm B (one constant) | 11.47 m | | | | | |
 
 exiD's accepted gaps are 9–11 m at p5 and 21–23 m at p25: over the seconds a
 merge takes, the margin is the size of the gaps it decides about. Constant

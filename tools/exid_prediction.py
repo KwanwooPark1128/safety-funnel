@@ -4,7 +4,9 @@ The margin so far covered only the ego's own tracking error (decimetres). The
 gap decision also depends on where the OTHER cars will be, and that is a
 prediction. This measures its error on the vehicles a merging car actually has
 to predict -- those in the target lane, beside an acceleration lane -- on the
-held-out recordings only (every fifth, never used by any fit).
+held-out recordings (every fifth, never used by any fit). The margin itself is
+built from the same measurement on the TRAINING recordings (`calibration`),
+every 0.5 s, so the held-out ones can test it.
 
 Predictors, both along the lane (longitudinal displacement):
   cv    constant velocity from the current speed
@@ -47,6 +49,8 @@ from src.traffic.idm import IDMParams  # noqa: E402
 
 REPO = HERE.parent
 TAUS = (1, 2, 3, 4, 5, 6, 7)
+# The margin's look-ahead grid: every 0.5 s to the 7 s horizon.
+CAL_TAUS = tuple(0.5 * k for k in range(1, 15))
 STRIDE_S = 1.0
 # 97.5 and 99.5 so a margin can give each of two error sources half of an
 # exceedance budget of 0.05 or 0.01 (union bound, tools/margin_budget.py).
@@ -145,6 +149,37 @@ def process(args) -> dict:
     return {"rec": rec, "err": err, "n_starts": n_starts}
 
 
+def process_cv(args) -> dict:
+    """Constant-velocity error at CAL_TAUS from the same starts as `process`.
+
+    For the margin (src/funnel/margins.py): calibrated on the TRAINING
+    recordings, so the held-out ones stay free to test it on.
+    """
+    root, rec = args
+    c, meta = load(root, rec)
+    fps = meta["fps"]
+    targets = target_lanelets(root, meta["location"])
+    rows = Rows(c["trackId"], c["frame"])
+    horizon = int(round(max(CAL_TAUS) * fps))
+    step = int(round(STRIDE_S * fps))
+    err = {t: [] for t in CAL_TAUS}
+    for veh, r0 in rows.start.items():
+        for i in range(r0, rows.end[veh] - horizon + 1, step):
+            if int(c["laneletId"][i]) not in targets:
+                continue
+            v_now = float(c["lonVelocity"][i])
+            if not np.isfinite(v_now) or v_now < 1.0:
+                continue
+            d0 = float(c["traveledDistance"][i])
+            for t in CAL_TAUS:
+                # At 25 fps half a second is 12.5 frames: predict over the time
+                # that actually elapsed, not the nominal tau (that mismatch alone
+                # is v * 0.02 s, ~0.5 m).
+                k = int(round(t * fps))
+                err[t].append(float(c["traveledDistance"][i + k]) - d0 - v_now * k / fps)
+    return {"rec": rec, "err": err}
+
+
 def summarise(e: list[float]) -> dict:
     a = np.abs(np.asarray(e))
     out = {f"p{q}": round(float(np.percentile(a, q)), 2) for q in QS}
@@ -168,10 +203,27 @@ def main() -> int:
            "v0_log_mean": idm["distribution"]["v0"]["log_mean"],
            "v0_log_std": idm["distribution"]["v0"]["log_std"]}
 
-    recs = sorted(int(p.name[:2]) for p in (root / "data").glob("*_tracks.csv"))
-    recs = [r for r in recs if is_held_out(r)]
+    every = sorted(int(p.name[:2]) for p in (root / "data").glob("*_tracks.csv"))
+    recs = [r for r in every if is_held_out(r)]
+    training = [r for r in every if not is_held_out(r)]
     with Pool(a.workers) as pool:
         res = pool.map(process, [(root, r, pop) for r in recs])
+        cal = pool.map(process_cv, [(root, r) for r in training])
+
+    # The margin's calibration: constant velocity on the training recordings,
+    # every 0.5 s, and pooled over the whole horizon (arm B's one number).
+    cal_abs = {t: np.abs([x for r in cal for x in r["err"][t]]) for t in CAL_TAUS}
+    pooled = np.concatenate([cal_abs[t] for t in CAL_TAUS])
+    calibration = {
+        "recordings": "training: every recording that is not held out",
+        "n_recordings": len(training),
+        "starts": len(cal_abs[CAL_TAUS[0]]),
+        "predictor": "cv",
+        "tau_s": list(CAL_TAUS),
+        "abs_error_quantiles_m": {f"p{q:g}": [round(float(np.percentile(cal_abs[t], q)), 3)
+                                              for t in CAL_TAUS] for q in QS},
+        "pooled_over_tau": {f"p{q:g}": round(float(np.percentile(pooled, q)), 3) for q in QS},
+    }
 
     n_starts = sum(r["n_starts"] for r in res)
     table = {}
@@ -183,8 +235,9 @@ def main() -> int:
         "generated_on": dt.date.today().isoformat(),
         "code_commit": git_head(),
         "what": "longitudinal displacement error |true - predicted| [m] of target-lane "
-                "vehicles (mainline lanelets bordering an acceleration lane), held-out "
-                "recordings only",
+                "vehicles (mainline lanelets bordering an acceleration lane). "
+                "error_quantiles_m: held-out recordings (choosing the predictor, testing "
+                "the margin); calibration: training recordings (building the margin)",
         "starts": n_starts,
         "held_out_recordings": recs,
         "predictors": {
@@ -194,6 +247,7 @@ def main() -> int:
                    "speed",
         },
         "error_quantiles_m": table,
+        "calibration": calibration,
         "literature": LITERATURE,
         "note": "quantiles are of |error|; rmse and bias of the signed error. The "
                 "literature reports RMSE of 2-D position on other roads and is here "

@@ -396,12 +396,26 @@ both from sources rather than tuning:
    2018; ours 3.86 m).
 
 The resulting budget (`make margin`, `results/margin_budget.md`), each source
-given half of ε so the sum is exceeded with probability at most ε:
+given half of ε so the sum is exceeded with probability at most ε. Built from
+the TRAINING exiD recordings (decided 2026-10-08; until then the prediction
+part came from the held-out ones, which must stay free to test the margin):
 
 | τ | 1 s | 2 s | 3 s | 4 s | 5 s |
 |---|---|---|---|---|---|
-| margin, ε = 0.05 | 0.59 m | 2.31 m | 4.70 m | 7.86 m | 11.66 m |
+| margin, ε = 0.05 | 0.61 m | 2.39 m | 4.81 m | 7.99 m | 11.86 m |
 | of which own tracking | 0.09 | 0.39 | 0.46 | 0.48 | 0.47 |
+
+**The arms' margins** (decided 2026-10-08, `config/margins.yaml`,
+`src/funnel/margins.py`). C is that table, per look-ahead τ, on a 0.5 s grid.
+The situation-dependent form planned above, r = f(v, a_y_peak, ...), was
+dropped: the part it would make situation-dependent, own tracking, is under
+0.5 m, while the part that matters, prediction, depends on τ. B is one
+constant from the same data at the same ε: each source pooled over the whole
+7 s horizon (11.47 m at ε = 0.05). Nothing about B is chosen by looking at
+outcomes; an earlier draft picked B by its merge results, and because larger
+margins only ever cost merges, that rule always picked its smallest candidate.
+B and C share the lateral margin (own tracking only), so B vs C is exactly
+"does a margin that grows with look-ahead beat a constant one?".
 
 Against real accepted gaps (p5 9–11 m, p25 21–23 m) this is no longer
 negligible: over the seconds a merge takes, the margin is the size of the gaps
@@ -826,5 +840,6 @@ pointer back here, so this table is the single place the plan lives.
 | Tracker rate | The 50 Hz argument rests on LQR poles; the tracker is Stanley. Recompute with Stanley, or sweep 20/50/100 Hz in the loop. |
 | Planner rate | 10 Hz still rests on a slide the same lecture says is not a justification. The 5/10/20/40 Hz sweep is now runnable. |
 | Sensor error correlation | White noise at 50 Hz is the kind the actuator filters out best; a localiser's error is correlated. `Sensor(tau_corr=...)` exists; it needs a number. |
+| Testing the margin (the 5% exceedance criterion) | `config/margins.yaml` keeps each source's quantile apart (`parts`) so each can be tested on held-out data: prediction on the held-out exiD recordings, tracking on the reserved seeds 7000–7059. The test is built with the evaluation and run ONCE, after the method is frozen; if it fails, that is reported, not repaired by changing the method and testing again. |
 | Latency of the traffic check | The work-unit latency model was calibrated with no traffic; the traffic check adds work proportional to candidates x samples x cars, counted separately as `traffic_work` (planning took 22–27 ms median with 7–15 cars against ~15 ms without, 2026-10-07). Calibrate it before any comparison that relies on latency. |
 | Scene generator: ego-free world must not crash | **Required** (decided 2026-10-06). The loop counts two traffic cars colliding in reactive traffic as a crash the ego set off. That is only true if the same scene, run with the ego invisible, does not crash; the generator must run it so and reject the scene if it does. |
