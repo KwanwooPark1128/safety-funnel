@@ -2,7 +2,7 @@
 # Summary statistics only (dataset licence: no redistribution of tracks).
 generated_by: tools/exid_prediction.py
 generated_on: '2026-10-08'
-code_commit: 943e02e-dirty
+code_commit: c2a77d1
 what: 'longitudinal displacement error |true - predicted| [m] of target-lane vehicles
   (mainline lanelets bordering an acceleration lane). error_quantiles_m: held-out
   recordings (choosing the predictor, testing the margin); calibration: training recordings
