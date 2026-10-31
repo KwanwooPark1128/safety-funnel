@@ -57,28 +57,33 @@ The subsequent CPU matrix reported 44,828 completed new tasks. Its source accoun
 
 ### Actual CARLA and Autoware results
 
-The latest dense scene contains eight surrounding vehicles and one ego vehicle, two mainline lanes and an ending lane. Initial speeds of 20–27 m/s and desired speeds of 23–30 m/s are declared synthetic conditions; the remaining IDM terms use the existing exiD summary. This is not a reconstruction of a Korean highway or a claim of measured Korean traffic distributions. Surrounding vehicles react longitudinally; independent NPC lane changes are not part of this scene.
+The dense scene under review contains eight surrounding vehicles and one ego vehicle, two mainline lanes and an ending lane. Initial speeds of 20–27 m/s and desired speeds of 23–30 m/s are declared synthetic conditions; the remaining IDM terms use the existing exiD summary. This is not a reconstruction of a Korean highway or a claim of measured Korean traffic distributions. Surrounding vehicles react longitudinally; independent NPC lane changes are not part of this scene.
 
 | Mode | A | B | C | D |
 |---|---|---|---|---|
 | Reactive traffic | Valid merge | Valid merge | Off road | Off road |
 | Non-reactive traffic | Valid merge | Valid merge | Off road | Off road |
 
-All eight runs completed as software executions, but only four met the valid-merge definition. C and D used fallback on all 68 plans in each run. No ego or NPC contacts were recorded in these eight short runs. The bridge recorded 3,001 processed camera frames and 2,003 ROS control commands. Source identity, result hashes, nine-actor population contracts and the shared declared population hash were checked. These runs expose a planner/feasibility/fallback problem worth diagnosing; they are not evidence that the bridge alone guarantees safe merging. [Pinned dense-scene report](https://github.com/GORANRI/safety-funnel-lab/blob/8b9fc17f27142bf4ad5353c3e83d18521a3cdd38/docs/research/results/masterplan/dense-carla/REPORT_KO.md).
+In the preceding dense-scene receipt, all eight runs completed as software executions, but only four met the valid-merge definition. C and D used fallback on all 68 plans in each run. No ego or NPC contacts were recorded in these eight short runs. The bridge recorded 3,001 processed camera frames and 2,003 ROS control commands. Source identity, result hashes, nine-actor population contracts and the shared declared population hash were checked. These runs expose a planner/feasibility/fallback problem worth diagnosing; they are not evidence that the bridge alone guarantees safe merging. [Pinned dense-scene report](https://github.com/GORANRI/safety-funnel-lab/blob/8b9fc17f27142bf4ad5353c3e83d18521a3cdd38/docs/research/results/masterplan/dense-carla/REPORT_KO.md).
 
 Earlier wide-gap CARLA receipts included successful A/B/C/D runs as well as D off-road failures. Both are retained. We should explain why dense C/D planning falls back before changing the scene to obtain a more attractive video.
 
 ## Demonstration videos
 
-Actual shareable MP4 files have not yet been collected from Ubuntu for this document. The new recorder and batch require an Ubuntu integration run after their local tests; those tests are not a completed CARLA recording. The prepared batch records A, B, C and D in both traffic modes before continuing GPU work. It retains failure clips, records the source/scenario/outcome next to each clip, and produces a local video report. The final report must link those actual artifacts; camera counters or an animation reconstructed from trajectory values are not substitutes for a CARLA recording.
+Eight actual CARLA camera recordings are now available from source `0080f4af12a665bb463b3d6b4178365db5482f95`, published on 1 November 2026 at 02:13 KST. Each clip uses the Autoware controller, the dense eight-NPC scene and CV prediction. The A/B/C/D initial conditions match within each traffic mode. These are development demonstrations, not independent safety trials.
 
-| Planner | Reactive CARLA clip | Non-reactive comparison |
-|---|---|---|
-| A | Pending the prepared recording run | Pending |
-| B | Pending the prepared recording run | Pending |
-| C | Pending, including any fallback/off-road outcome | Pending |
-| D | Pending, including any fallback/off-road outcome | Pending |
+The files were retrieved and independently checked against the published SHA256 manifest. All eight decoded successfully: 1,920 × 1,080 pixels, 50 frames/s, 3,016 frames in total. Durations follow the simulation clock (6.80–8.50 s each), not computation wall time. Boxes, planner paths and the HUD are simulator-ground-truth overlays, not camera-perception results.
 
+| Planner | Reactive CARLA clip | Non-reactive CARLA clip | Fallback plans: reactive / non-reactive |
+|---|---|---|---|
+| A | [Valid merge · 8.14 s](https://github.com/GORANRI/safety-funnel-lab/blob/37b025eaadbcab53255884b0145e9b3c7f175d15/docs/research/results/team_review_video/videos/reactive_A.mp4) | [Valid merge · 8.28 s](https://github.com/GORANRI/safety-funnel-lab/blob/37b025eaadbcab53255884b0145e9b3c7f175d15/docs/research/results/team_review_video/videos/non_reactive_A.mp4) | 2/82 · 2/83 |
+| B | [Valid merge · 8.14 s](https://github.com/GORANRI/safety-funnel-lab/blob/37b025eaadbcab53255884b0145e9b3c7f175d15/docs/research/results/team_review_video/videos/reactive_B.mp4) | [Valid merge · 8.50 s](https://github.com/GORANRI/safety-funnel-lab/blob/37b025eaadbcab53255884b0145e9b3c7f175d15/docs/research/results/team_review_video/videos/non_reactive_B.mp4) | 2/82 · 2/85 |
+| C | [Off road · 6.82 s](https://github.com/GORANRI/safety-funnel-lab/blob/37b025eaadbcab53255884b0145e9b3c7f175d15/docs/research/results/team_review_video/videos/reactive_C.mp4) | [Off road · 6.82 s](https://github.com/GORANRI/safety-funnel-lab/blob/37b025eaadbcab53255884b0145e9b3c7f175d15/docs/research/results/team_review_video/videos/non_reactive_C.mp4) | 68/68 · 68/68 |
+| D | [Off road · 6.80 s](https://github.com/GORANRI/safety-funnel-lab/blob/37b025eaadbcab53255884b0145e9b3c7f175d15/docs/research/results/team_review_video/videos/reactive_D.mp4) | [Off road · 6.82 s](https://github.com/GORANRI/safety-funnel-lab/blob/37b025eaadbcab53255884b0145e9b3c7f175d15/docs/research/results/team_review_video/videos/non_reactive_D.mp4) | 68/68 · 68/68 |
+
+The new recordings reproduce the earlier dense-scene outcome pattern: A/B merge, C/D leave the road. The failed clips are included. The chase view shows the ego and nearby traffic; rear vehicles may be outside the camera view. A clearer split overview/chase layout and less obtrusive path overlays remain presentation improvements. [Recording manifest](https://github.com/GORANRI/safety-funnel-lab/blob/37b025eaadbcab53255884b0145e9b3c7f175d15/docs/research/results/team_review_video/VIDEO_MANIFEST.json) · [Recording report](https://github.com/GORANRI/safety-funnel-lab/blob/37b025eaadbcab53255884b0145e9b3c7f175d15/docs/research/results/team_review_video/REPORT_EN.md).
+
+The accompanying offline HTML report plays the eight local MP4 files directly. GitHub links require access to the private personal repository; team members without that access can use the shared ZIP.
 ## What I recommend adopting
 
 1. Review the bridge interfaces, matched scenario definitions, recording and evidence format first. They make our existing project demonstrable and easier to debug.
@@ -92,6 +97,6 @@ For the next team discussion, the decisions are which bridge components to adopt
 
 - [Experiment ledger](EXPERIMENT_LEDGER_EN.md) covers the sequence, negative findings, integration fixes and remaining work.
 - [Baseline source comparison](BASELINE_DIFF_EN.md) distinguishes inherited code from personal additions and changed core files.
-- [Bounded batch plan](https://github.com/GORANRI/safety-funnel-lab/blob/codex/team-review-batch-20261101/docs/research/team_review/BATCH_PLAN_KO.md) gives the resource order and checkpoints for the next local run.
+- [Bounded batch plan](https://github.com/GORANRI/safety-funnel-lab/blob/0080f4af12a665bb463b3d6b4178365db5482f95/docs/research/team_review/BATCH_PLAN_KO.md) gives the resource order and checkpoints for the local run started on 1 November at 02:10 KST.
 - The original exiD data, row-level caches and model checkpoints stay local. Shared review artifacts contain code, appropriately licensed aggregates and synthetic CARLA evidence.
 - This is a review document; no team main branch has been merged or replaced.

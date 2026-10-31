@@ -36,11 +36,11 @@ Evidence labels: **R** means a pinned GitHub receipt was read or checked in this
 | Modular research units | Status, read-only audit, native/CARLA matched matrices and finite GPU resume; hashes, checks and standalone commands | R+S. Reduces long-log forwarding. No arbitrary GitHub command receiver or autonomous Ubuntu shell is claimed |
 | Dense mixed-speed traffic | Eight NPCs plus ego, two mainline lanes and an ending lane, chase and overview cameras, all vehicles passed to planning and reaction logic | R, [dense receipt](https://github.com/GORANRI/safety-funnel-lab/blob/8b9fc17f27142bf4ad5353c3e83d18521a3cdd38/docs/research/results/masterplan/dense-carla/REPORT_KO.md). 8 executions; A/B valid in both modes, C/D off road with 68/68 fallback |
 | Korean data inspection | Inspected VDS/TCS gzip CSVs and 5 ETRI CSVs; preserved a small permitted VDS aggregate sample and metadata only for ETRI | L, local archive hashes and QC. Missing definitions prevent active calibration/training; user chose optional adoption rather than integration at any cost |
-| Current delivery | Team draft review, English explanation, model-specific video recorder and bounded 12-hour continuation | Source/tests can be checked locally; actual MP4 clips and new Ubuntu results require the new execution. Do not count pending work as a completed experiment |
+| Current delivery | Team draft PR #2, English explanation, eight actual CARLA/Autoware MP4s and bounded 12-hour continuation launched | R+L. Video receipt `37b025e`, source `0080f4a`; all eight SHA256/frame-count/full-decode checks passed (3,016 frames). A/B merge, C/D off road retained. All four actual Autoware startup episodes passed; remaining batch work is not yet reported complete |
 
 ## Remaining work in order
 
-1. Capture the actual four-arm CARLA evidence, with failed outcomes retained and clips bound to source and scenario identity.
+1. Review the eight recorded four-arm clips and their source/scenario/outcome manifests; retain unsuccessful cases in the team discussion.
 2. Explain the dense C/D fallback using rejected-candidate/constraint diagnostics. Check native and Autoware tracking separately before attributing failures to the controller or safety margin.
 3. Finish the frozen learning matrix or stop at a valid epoch checkpoint under the declared time budget. Review completed fold/seed groups only.
 4. Propose focused adoption PRs after team discussion: evidence/harness first, then attributable planner changes, then a separately evaluated learned-forecast control variant if justified.
