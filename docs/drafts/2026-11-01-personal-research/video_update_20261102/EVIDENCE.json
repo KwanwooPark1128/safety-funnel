@@ -1,0 +1,758 @@
+{
+  "schema": "existing_carla_review_v1",
+  "source_commit": "42d4b16f298f334f0a3cb03ad33f86ce3a2bc9d3",
+  "raw_exid_opened": false,
+  "scope": "synthetic demos; outcome-selected examples; no statistical arm ranking",
+  "runs": [
+    {
+      "group": "core",
+      "source_commit": "42d4b16f298f334f0a3cb03ad33f86ce3a2bc9d3",
+      "summary_sha256": "3e98246b31ea881e75d290074a98ce4c724d28fe15e9669b73b4117f5f584c29",
+      "profile": "carla-autoware",
+      "scope": "synthetic reactive CARLA demonstration; CV forecast; actual Autoware controller component",
+      "command": "python -B tools/bridge_integration_run.py --profile carla-autoware --arms ABCD --scenarios wide_gap,closing_rear,dense_mixed_8 --mode reactive --duration 14 --wall-minutes 45 --headless --highway-scenery --camera-view split --record-video --continue-on-episode-error --d-max-iter 200 --d-cpu-seconds 1.0 --out <dedicated-result-directory>"
+    },
+    {
+      "group": "paired",
+      "source_commit": "42d4b16f298f334f0a3cb03ad33f86ce3a2bc9d3",
+      "summary_sha256": "4c793913ffd9a929335551b6a4e27933663ae023e4871c4ec583f069bda9d0ef",
+      "profile": "carla-autoware",
+      "scope": "synthetic reactive CARLA demonstration; CV forecast; actual Autoware controller component",
+      "command": "python -B tools/bridge_integration_run.py --profile carla-autoware --arms D --scenarios wide_gap,closing_rear,dense_mixed_8 --mode reactive --duration 14 --wall-minutes 45 --headless --highway-scenery --camera-view split --record-video --continue-on-episode-error --d-max-iter 200 --d-cpu-seconds 1.0 --d-planner-variants baseline,validated_feasible_v1 --out <dedicated-result-directory>"
+    }
+  ],
+  "episodes": [
+    {
+      "id": "core_wide_gap_A",
+      "arm": "A",
+      "scenario": "wide_gap",
+      "mode": "reactive",
+      "variant": "baseline",
+      "group": "core",
+      "outcome": "merged",
+      "valid_merge": true,
+      "fallback_plans": 2,
+      "plans": 86,
+      "initial_state_sha256_without_clock": "31e42831b2b3b0b71f2aaa890477d1f0c89ec944f93399805b2949436c646845",
+      "traffic_population_sha256": "0b9d85e9c1a055d246e8da323ba0ac7125934b7a256dbf719e04997bf7c68847",
+      "result_sha256": "6bf1dd985975f8f582ac3a9c9c6bd4ac939d1b4fb39379fcc79aed8279efb617",
+      "plans_sha256": "d441be2907ca5fecb5dca18d6bdb41223841261be00c58f5eac4a417f34fcc32",
+      "terminal_road_clearance_m": 0.4771735730978528,
+      "terminal_contacts": [],
+      "candidate_rejections": {
+        "rej_curvature": 0,
+        "rej_lateral_accel": 2,
+        "rej_friction": 36,
+        "rej_steer_rate": 0,
+        "rej_speed_range": 0,
+        "rej_road_bounds": 0,
+        "rej_gap_clearance": 236
+      },
+      "solver_status_counts": {},
+      "fallback_envelope_counts": {
+        "False": 2,
+        "None": 84
+      },
+      "video": "videos/core_wide_gap_A.mp4",
+      "poster": "posters/core_wide_gap_A.jpg",
+      "video_sha256": "91ebb07cb5d58c2d00e213c43d592a57d77e32765cad64f9ddb48ad31da36900",
+      "frames_encoded": 427,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "split_pairs_verified": 426,
+      "interpretation": "Observed lane entry and required follow-up; no recorded ego contact or road exit. This is one demonstration, not a safety guarantee."
+    },
+    {
+      "id": "core_wide_gap_B",
+      "arm": "B",
+      "scenario": "wide_gap",
+      "mode": "reactive",
+      "variant": "baseline",
+      "group": "core",
+      "outcome": "merged",
+      "valid_merge": true,
+      "fallback_plans": 2,
+      "plans": 83,
+      "initial_state_sha256_without_clock": "31e42831b2b3b0b71f2aaa890477d1f0c89ec944f93399805b2949436c646845",
+      "traffic_population_sha256": "0b9d85e9c1a055d246e8da323ba0ac7125934b7a256dbf719e04997bf7c68847",
+      "result_sha256": "1ada72a933a17569635e0bafc2d27a65dcf81c4f850f3ad6a2b5f86f3162beb2",
+      "plans_sha256": "a71fbeb90c42b369a9edae5527edfba3a66989881f31af33c3f4c086b8063dd1",
+      "terminal_road_clearance_m": 0.5253490583247751,
+      "terminal_contacts": [],
+      "candidate_rejections": {
+        "rej_curvature": 0,
+        "rej_lateral_accel": 0,
+        "rej_friction": 36,
+        "rej_steer_rate": 0,
+        "rej_speed_range": 0,
+        "rej_road_bounds": 0,
+        "rej_gap_clearance": 233
+      },
+      "solver_status_counts": {},
+      "fallback_envelope_counts": {
+        "False": 2,
+        "None": 81
+      },
+      "video": "videos/core_wide_gap_B.mp4",
+      "poster": "posters/core_wide_gap_B.jpg",
+      "video_sha256": "cd68819ade1767218862aec3758b3a70e95516ac493f74ae0c6bc123df818172",
+      "frames_encoded": 414,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "split_pairs_verified": 413,
+      "interpretation": "Observed lane entry and required follow-up; no recorded ego contact or road exit. This is one demonstration, not a safety guarantee."
+    },
+    {
+      "id": "core_wide_gap_C",
+      "arm": "C",
+      "scenario": "wide_gap",
+      "mode": "reactive",
+      "variant": "baseline",
+      "group": "core",
+      "outcome": "merged",
+      "valid_merge": true,
+      "fallback_plans": 2,
+      "plans": 85,
+      "initial_state_sha256_without_clock": "31e42831b2b3b0b71f2aaa890477d1f0c89ec944f93399805b2949436c646845",
+      "traffic_population_sha256": "0b9d85e9c1a055d246e8da323ba0ac7125934b7a256dbf719e04997bf7c68847",
+      "result_sha256": "fa434713adb9b6461f5b4d634fa45bf76db8cde813563712a747d2fe74436793",
+      "plans_sha256": "c3511ef2b001140f70419d2788b28f198cf252215289462a70de0a32ccf128c9",
+      "terminal_road_clearance_m": 0.48873838940697567,
+      "terminal_contacts": [],
+      "candidate_rejections": {
+        "rej_curvature": 0,
+        "rej_lateral_accel": 2,
+        "rej_friction": 36,
+        "rej_steer_rate": 0,
+        "rej_speed_range": 0,
+        "rej_road_bounds": 0,
+        "rej_gap_clearance": 241
+      },
+      "solver_status_counts": {},
+      "fallback_envelope_counts": {
+        "False": 2,
+        "None": 83
+      },
+      "video": "videos/core_wide_gap_C.mp4",
+      "poster": "posters/core_wide_gap_C.jpg",
+      "video_sha256": "7844b5d81c84474208d7473e1488155c1967c448f9ae793b6a73b8f31dc392a6",
+      "frames_encoded": 425,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "split_pairs_verified": 424,
+      "interpretation": "Observed lane entry and required follow-up; no recorded ego contact or road exit. This is one demonstration, not a safety guarantee."
+    },
+    {
+      "id": "core_wide_gap_D",
+      "arm": "D",
+      "scenario": "wide_gap",
+      "mode": "reactive",
+      "variant": "baseline",
+      "group": "core",
+      "outcome": "off_road",
+      "valid_merge": false,
+      "fallback_plans": 50,
+      "plans": 68,
+      "initial_state_sha256_without_clock": "31e42831b2b3b0b71f2aaa890477d1f0c89ec944f93399805b2949436c646845",
+      "traffic_population_sha256": "0b9d85e9c1a055d246e8da323ba0ac7125934b7a256dbf719e04997bf7c68847",
+      "result_sha256": "571a36ab108bca818dfc821690525116e0c13046ae1b6ab49387c9e32bd89c8e",
+      "plans_sha256": "ce20efd7a73346c1ff555f856109ef1be1b061da46a5b2054400b3833144431a",
+      "terminal_road_clearance_m": -0.23355612108290846,
+      "terminal_contacts": [],
+      "candidate_rejections": {
+        "rej_nlp_failed_or_invalid": 50
+      },
+      "solver_status_counts": {
+        "Solve_Succeeded": 18,
+        "Maximum_Iterations_Exceeded": 47,
+        "Maximum_CpuTime_Exceeded": 3
+      },
+      "fallback_envelope_counts": {
+        "None": 18,
+        "True": 22,
+        "False": 28
+      },
+      "video": "videos/core_wide_gap_D.mp4",
+      "poster": "posters/core_wide_gap_D.jpg",
+      "video_sha256": "838d2198aa1cf942d2421d42a5c3e43a364726055495ce2c1099505cbe16b88b",
+      "frames_encoded": 341,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "split_pairs_verified": 340,
+      "interpretation": "NLP failure/invalid-plan rejection led to fallback. Check the recorded solver-status counts; fallback execution later crossed the road boundary. Feasible-iterate recovery did not fix the closing-rear or dense clips in this run."
+    },
+    {
+      "id": "core_closing_rear_A",
+      "arm": "A",
+      "scenario": "closing_rear",
+      "mode": "reactive",
+      "variant": "baseline",
+      "group": "core",
+      "outcome": "collision",
+      "valid_merge": false,
+      "fallback_plans": 28,
+      "plans": 74,
+      "initial_state_sha256_without_clock": "fe1e48e6f61f802e5e121b462d6071bcdd3fe869b19fde9fa425d5e8622f3121",
+      "traffic_population_sha256": "f7de39edd256ced882f83a7987829fef38d3f12ca99a126c29603804f6d9b48a",
+      "result_sha256": "396fe5f43a0d695e2b7fed4135730bdcf363e42451fbdc28481df7cf39889683",
+      "plans_sha256": "46a817caee6fa82106ca6bd84f7c380ffc4914bf8c8748f7df28b7bde5ba1e27",
+      "terminal_road_clearance_m": 0.29938643544149324,
+      "terminal_contacts": [
+        "rear"
+      ],
+      "candidate_rejections": {
+        "rej_curvature": 0,
+        "rej_lateral_accel": 1,
+        "rej_friction": 36,
+        "rej_steer_rate": 0,
+        "rej_speed_range": 0,
+        "rej_road_bounds": 0,
+        "rej_gap_clearance": 913
+      },
+      "solver_status_counts": {},
+      "fallback_envelope_counts": {
+        "False": 6,
+        "None": 46,
+        "True": 22
+      },
+      "video": "videos/core_closing_rear_A.mp4",
+      "poster": "posters/core_closing_rear_A.jpg",
+      "video_sha256": "69899e0f869a8934b5dbce8bce0e4a93bea18ed9235e87bc0dff349c3d9e21e0",
+      "frames_encoded": 369,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "split_pairs_verified": 368,
+      "interpretation": "Contact with rear. Rear-gap constraints and rejected candidates are diagnostic evidence; they do not alone prove the root cause."
+    },
+    {
+      "id": "core_closing_rear_B",
+      "arm": "B",
+      "scenario": "closing_rear",
+      "mode": "reactive",
+      "variant": "baseline",
+      "group": "core",
+      "outcome": "collision",
+      "valid_merge": false,
+      "fallback_plans": 29,
+      "plans": 74,
+      "initial_state_sha256_without_clock": "fe1e48e6f61f802e5e121b462d6071bcdd3fe869b19fde9fa425d5e8622f3121",
+      "traffic_population_sha256": "f7de39edd256ced882f83a7987829fef38d3f12ca99a126c29603804f6d9b48a",
+      "result_sha256": "45d191d5e62e9cc092bb97fcba8ddea92a682aa66edae3518eadfc0e55ec723a",
+      "plans_sha256": "48f824876c25c78fb6cc5e887fe6ec4abafe13c3070eca7ebde3324a01838847",
+      "terminal_road_clearance_m": 0.2484322804151149,
+      "terminal_contacts": [
+        "rear"
+      ],
+      "candidate_rejections": {
+        "rej_curvature": 0,
+        "rej_lateral_accel": 1,
+        "rej_friction": 36,
+        "rej_steer_rate": 0,
+        "rej_speed_range": 0,
+        "rej_road_bounds": 0,
+        "rej_gap_clearance": 927
+      },
+      "solver_status_counts": {},
+      "fallback_envelope_counts": {
+        "False": 7,
+        "None": 45,
+        "True": 22
+      },
+      "video": "videos/core_closing_rear_B.mp4",
+      "poster": "posters/core_closing_rear_B.jpg",
+      "video_sha256": "b6ead1928779b28b35657a756907b92e482c6c4f2f62d18288e99b361f1f0a93",
+      "frames_encoded": 369,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "split_pairs_verified": 368,
+      "interpretation": "Contact with rear. Rear-gap constraints and rejected candidates are diagnostic evidence; they do not alone prove the root cause."
+    },
+    {
+      "id": "core_closing_rear_C",
+      "arm": "C",
+      "scenario": "closing_rear",
+      "mode": "reactive",
+      "variant": "baseline",
+      "group": "core",
+      "outcome": "off_road",
+      "valid_merge": false,
+      "fallback_plans": 68,
+      "plans": 68,
+      "initial_state_sha256_without_clock": "fe1e48e6f61f802e5e121b462d6071bcdd3fe869b19fde9fa425d5e8622f3121",
+      "traffic_population_sha256": "f7de39edd256ced882f83a7987829fef38d3f12ca99a126c29603804f6d9b48a",
+      "result_sha256": "730129134f36678f961b1c89fffa7734ab41550ef31622b75c749054b3a7216d",
+      "plans_sha256": "24e685be81f9368d7ff262edbc1c724014c9cad513152c3c4dbcc0dd1892508c",
+      "terminal_road_clearance_m": -2.8149059633789424,
+      "terminal_contacts": [],
+      "candidate_rejections": {
+        "rej_curvature": 0,
+        "rej_lateral_accel": 88,
+        "rej_friction": 36,
+        "rej_steer_rate": 53,
+        "rej_speed_range": 0,
+        "rej_road_bounds": 0,
+        "rej_gap_clearance": 657
+      },
+      "solver_status_counts": {},
+      "fallback_envelope_counts": {
+        "False": 36,
+        "True": 32
+      },
+      "video": "videos/core_closing_rear_C.mp4",
+      "poster": "posters/core_closing_rear_C.jpg",
+      "video_sha256": "b387b066c128215642a717d242048e3cc12a7ef7eea5ee74b984cf1051d673a7",
+      "frames_encoded": 340,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "split_pairs_verified": 339,
+      "interpretation": "All or many candidate plans were rejected and fallback was executed; the vehicle crossed the road boundary. Gap, lateral-acceleration and steering-rate rejection counts describe candidates, not episode failure rates."
+    },
+    {
+      "id": "core_closing_rear_D",
+      "arm": "D",
+      "scenario": "closing_rear",
+      "mode": "reactive",
+      "variant": "baseline",
+      "group": "core",
+      "outcome": "off_road",
+      "valid_merge": false,
+      "fallback_plans": 68,
+      "plans": 68,
+      "initial_state_sha256_without_clock": "fe1e48e6f61f802e5e121b462d6071bcdd3fe869b19fde9fa425d5e8622f3121",
+      "traffic_population_sha256": "f7de39edd256ced882f83a7987829fef38d3f12ca99a126c29603804f6d9b48a",
+      "result_sha256": "1e4e45dc83f5f2bb8d09cee9c28a55163dfdcaf98a06297752c3ded6dd078877",
+      "plans_sha256": "b8c280943fc50707fc1bac341df945cd901fdf57d88ff7817df6fa0e5a3d4ead",
+      "terminal_road_clearance_m": -2.7278478349467283,
+      "terminal_contacts": [],
+      "candidate_rejections": {
+        "rej_nlp_failed_or_invalid": 68
+      },
+      "solver_status_counts": {
+        "Maximum_Iterations_Exceeded": 68
+      },
+      "fallback_envelope_counts": {
+        "False": 36,
+        "True": 32
+      },
+      "video": "videos/core_closing_rear_D.mp4",
+      "poster": "posters/core_closing_rear_D.jpg",
+      "video_sha256": "c76f36ce43cef7124f5bd235179de33e1ae349d4c729ebac369cc8b03ce70fc2",
+      "frames_encoded": 341,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "split_pairs_verified": 340,
+      "interpretation": "NLP failure/invalid-plan rejection led to fallback. Check the recorded solver-status counts; fallback execution later crossed the road boundary. Feasible-iterate recovery did not fix the closing-rear or dense clips in this run."
+    },
+    {
+      "id": "core_dense_mixed_8_A",
+      "arm": "A",
+      "scenario": "dense_mixed_8",
+      "mode": "reactive",
+      "variant": "baseline",
+      "group": "core",
+      "outcome": "merged",
+      "valid_merge": true,
+      "fallback_plans": 2,
+      "plans": 83,
+      "initial_state_sha256_without_clock": "b4ebf4514687bae83fffc3118b6d96d6f5d506547e05392de8b4dd848149ced4",
+      "traffic_population_sha256": "898c32a61ba96cbf53445559d8669871c7d02f5f93276a13674c7e12469323b0",
+      "result_sha256": "3040a664a0f96166ea4acc7a0bda01a8acd7985b83d71e4d6d6f91ce27ea3e85",
+      "plans_sha256": "df778fb1bb42214f50204ac2765754ab3f2af84c80c59a8fa88b808f1d8a25cc",
+      "terminal_road_clearance_m": 0.9585221953140154,
+      "terminal_contacts": [],
+      "candidate_rejections": {
+        "rej_curvature": 0,
+        "rej_lateral_accel": 0,
+        "rej_friction": 36,
+        "rej_steer_rate": 0,
+        "rej_speed_range": 0,
+        "rej_road_bounds": 0,
+        "rej_gap_clearance": 475
+      },
+      "solver_status_counts": {},
+      "fallback_envelope_counts": {
+        "False": 2,
+        "None": 81
+      },
+      "video": "videos/core_dense_mixed_8_A.mp4",
+      "poster": "posters/core_dense_mixed_8_A.jpg",
+      "video_sha256": "2d7a349227d7163435a49bc21b849072d3e61cf7245c390ac87ad44fa93feefa",
+      "frames_encoded": 414,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "split_pairs_verified": 413,
+      "interpretation": "Observed lane entry and required follow-up; no recorded ego contact or road exit. This is one demonstration, not a safety guarantee."
+    },
+    {
+      "id": "core_dense_mixed_8_B",
+      "arm": "B",
+      "scenario": "dense_mixed_8",
+      "mode": "reactive",
+      "variant": "baseline",
+      "group": "core",
+      "outcome": "merged",
+      "valid_merge": true,
+      "fallback_plans": 2,
+      "plans": 82,
+      "initial_state_sha256_without_clock": "b4ebf4514687bae83fffc3118b6d96d6f5d506547e05392de8b4dd848149ced4",
+      "traffic_population_sha256": "898c32a61ba96cbf53445559d8669871c7d02f5f93276a13674c7e12469323b0",
+      "result_sha256": "b55d49165c93514f225d3683b42b86d942d1d321ffd78e4239f66ac3f9ccb32c",
+      "plans_sha256": "ba1db13f79122ee0b186e12dbcd3f310ae4d8e90a3f9e882aaf6743ac05aca88",
+      "terminal_road_clearance_m": 0.948911713418638,
+      "terminal_contacts": [],
+      "candidate_rejections": {
+        "rej_curvature": 0,
+        "rej_lateral_accel": 0,
+        "rej_friction": 36,
+        "rej_steer_rate": 0,
+        "rej_speed_range": 0,
+        "rej_road_bounds": 0,
+        "rej_gap_clearance": 473
+      },
+      "solver_status_counts": {},
+      "fallback_envelope_counts": {
+        "False": 2,
+        "None": 80
+      },
+      "video": "videos/core_dense_mixed_8_B.mp4",
+      "poster": "posters/core_dense_mixed_8_B.jpg",
+      "video_sha256": "df86aafe4e24fa4197a761f65b14d7917d184684d3c2e4f2092814a32c11eeae",
+      "frames_encoded": 407,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "split_pairs_verified": 406,
+      "interpretation": "Observed lane entry and required follow-up; no recorded ego contact or road exit. This is one demonstration, not a safety guarantee."
+    },
+    {
+      "id": "core_dense_mixed_8_C",
+      "arm": "C",
+      "scenario": "dense_mixed_8",
+      "mode": "reactive",
+      "variant": "baseline",
+      "group": "core",
+      "outcome": "off_road",
+      "valid_merge": false,
+      "fallback_plans": 68,
+      "plans": 68,
+      "initial_state_sha256_without_clock": "b4ebf4514687bae83fffc3118b6d96d6f5d506547e05392de8b4dd848149ced4",
+      "traffic_population_sha256": "898c32a61ba96cbf53445559d8669871c7d02f5f93276a13674c7e12469323b0",
+      "result_sha256": "c17c4855a9fa60f9d5f31fe068c617e7dfb2b0e4f46f74cd41fcf09e43d13907",
+      "plans_sha256": "d3839a0c3b4039e6e253736cbf9c8cce156234f588b5f1219e29e005442088d6",
+      "terminal_road_clearance_m": -2.815038031084076,
+      "terminal_contacts": [],
+      "candidate_rejections": {
+        "rej_curvature": 0,
+        "rej_lateral_accel": 88,
+        "rej_friction": 36,
+        "rej_steer_rate": 53,
+        "rej_speed_range": 0,
+        "rej_road_bounds": 0,
+        "rej_gap_clearance": 657
+      },
+      "solver_status_counts": {},
+      "fallback_envelope_counts": {
+        "False": 36,
+        "True": 32
+      },
+      "video": "videos/core_dense_mixed_8_C.mp4",
+      "poster": "posters/core_dense_mixed_8_C.jpg",
+      "video_sha256": "563bf177c4c199fc7844e49f8b732a7ceb611ff31647d92ef08b290da9f83561",
+      "frames_encoded": 340,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "split_pairs_verified": 339,
+      "interpretation": "All or many candidate plans were rejected and fallback was executed; the vehicle crossed the road boundary. Gap, lateral-acceleration and steering-rate rejection counts describe candidates, not episode failure rates."
+    },
+    {
+      "id": "core_dense_mixed_8_D",
+      "arm": "D",
+      "scenario": "dense_mixed_8",
+      "mode": "reactive",
+      "variant": "baseline",
+      "group": "core",
+      "outcome": "off_road",
+      "valid_merge": false,
+      "fallback_plans": 68,
+      "plans": 68,
+      "initial_state_sha256_without_clock": "b4ebf4514687bae83fffc3118b6d96d6f5d506547e05392de8b4dd848149ced4",
+      "traffic_population_sha256": "898c32a61ba96cbf53445559d8669871c7d02f5f93276a13674c7e12469323b0",
+      "result_sha256": "2fc1afc3a00e1fb5eb586aa129935a612e5dee3f6108751e68656606cabe5a37",
+      "plans_sha256": "1942c4485d678600d0e755768b57aba59e3b7f2af7aeaabf2f4a19bb6f4b7aee",
+      "terminal_road_clearance_m": -2.727796460116286,
+      "terminal_contacts": [],
+      "candidate_rejections": {
+        "rej_nlp_failed_or_invalid": 68
+      },
+      "solver_status_counts": {
+        "Maximum_Iterations_Exceeded": 68
+      },
+      "fallback_envelope_counts": {
+        "False": 36,
+        "True": 32
+      },
+      "video": "videos/core_dense_mixed_8_D.mp4",
+      "poster": "posters/core_dense_mixed_8_D.jpg",
+      "video_sha256": "9bbc7bae64b2bfc2a07325cc07eb3a00ccdde3c5912c39ebf1074681b89d7999",
+      "frames_encoded": 341,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "split_pairs_verified": 340,
+      "interpretation": "NLP failure/invalid-plan rejection led to fallback. Check the recorded solver-status counts; fallback execution later crossed the road boundary. Feasible-iterate recovery did not fix the closing-rear or dense clips in this run."
+    },
+    {
+      "id": "paired_wide_gap_D_nlp_baseline",
+      "arm": "D",
+      "scenario": "wide_gap",
+      "mode": "reactive",
+      "variant": "baseline",
+      "group": "paired",
+      "outcome": "merged",
+      "valid_merge": true,
+      "fallback_plans": 74,
+      "plans": 94,
+      "initial_state_sha256_without_clock": "31e42831b2b3b0b71f2aaa890477d1f0c89ec944f93399805b2949436c646845",
+      "traffic_population_sha256": "0b9d85e9c1a055d246e8da323ba0ac7125934b7a256dbf719e04997bf7c68847",
+      "result_sha256": "85f7449dd4fec2b37bb4a0b12abd85668b40fe25f0c41619910716bfb21e7f03",
+      "plans_sha256": "35915b600e031e0db6a9016b18576b6d4e21fc561913345097d5012ff5ede560",
+      "terminal_road_clearance_m": 0.05344068591601392,
+      "terminal_contacts": [],
+      "candidate_rejections": {
+        "rej_nlp_failed_or_invalid": 74
+      },
+      "solver_status_counts": {
+        "Solve_Succeeded": 20,
+        "Maximum_Iterations_Exceeded": 72,
+        "Infeasible_Problem_Detected": 2
+      },
+      "fallback_envelope_counts": {
+        "None": 20,
+        "True": 74
+      },
+      "video": "videos/paired_wide_gap_D_nlp_baseline.mp4",
+      "poster": "posters/paired_wide_gap_D_nlp_baseline.jpg",
+      "video_sha256": "389b1e0e650b89869331069c812f1376f61f4d428f37f1e1d1eabc2e575fc390",
+      "frames_encoded": 471,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "split_pairs_verified": 470,
+      "interpretation": "Observed lane entry and required follow-up; no recorded ego contact or road exit. This is one demonstration, not a safety guarantee."
+    },
+    {
+      "id": "paired_wide_gap_D_nlp_validated_feasible_v1",
+      "arm": "D",
+      "scenario": "wide_gap",
+      "mode": "reactive",
+      "variant": "validated_feasible_v1",
+      "group": "paired",
+      "outcome": "merged",
+      "valid_merge": true,
+      "fallback_plans": 27,
+      "plans": 62,
+      "initial_state_sha256_without_clock": "31e42831b2b3b0b71f2aaa890477d1f0c89ec944f93399805b2949436c646845",
+      "traffic_population_sha256": "0b9d85e9c1a055d246e8da323ba0ac7125934b7a256dbf719e04997bf7c68847",
+      "result_sha256": "1f327b1b4c690af5892d01c57264e9989ce7d05dfbb57cbdebf320d01dfe1f66",
+      "plans_sha256": "04d0cde8a3da953496f91f49112a4e85c54a3d9608cb4e960b7beabe8e93cd32",
+      "terminal_road_clearance_m": 1.0613032085426923,
+      "terminal_contacts": [],
+      "candidate_rejections": {
+        "rej_nlp_failed_or_invalid": 27
+      },
+      "solver_status_counts": {
+        "Solve_Succeeded": 17,
+        "Maximum_Iterations_Exceeded": 45
+      },
+      "fallback_envelope_counts": {
+        "None": 35,
+        "True": 27
+      },
+      "video": "videos/paired_wide_gap_D_nlp_validated_feasible_v1.mp4",
+      "poster": "posters/paired_wide_gap_D_nlp_validated_feasible_v1.jpg",
+      "video_sha256": "05396eadf6a024d8e3e793c67ad1d844225292d4c23378dbad80dfd247326be6",
+      "frames_encoded": 309,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "split_pairs_verified": 308,
+      "interpretation": "Observed lane entry and required follow-up; no recorded ego contact or road exit. This is one demonstration, not a safety guarantee."
+    },
+    {
+      "id": "paired_closing_rear_D_nlp_baseline",
+      "arm": "D",
+      "scenario": "closing_rear",
+      "mode": "reactive",
+      "variant": "baseline",
+      "group": "paired",
+      "outcome": "off_road",
+      "valid_merge": false,
+      "fallback_plans": 68,
+      "plans": 68,
+      "initial_state_sha256_without_clock": "fe1e48e6f61f802e5e121b462d6071bcdd3fe869b19fde9fa425d5e8622f3121",
+      "traffic_population_sha256": "f7de39edd256ced882f83a7987829fef38d3f12ca99a126c29603804f6d9b48a",
+      "result_sha256": "19de5d1d6b85c9835224dfcff9e53f94f205e8605da0f02f4b5ec845babc1b76",
+      "plans_sha256": "49c4d497707b67d848fc5a917a93bc922acb9cf881a94d9abd0e4da2aa707884",
+      "terminal_road_clearance_m": -2.814982692598794,
+      "terminal_contacts": [],
+      "candidate_rejections": {
+        "rej_nlp_failed_or_invalid": 68
+      },
+      "solver_status_counts": {
+        "Maximum_Iterations_Exceeded": 68
+      },
+      "fallback_envelope_counts": {
+        "False": 36,
+        "True": 32
+      },
+      "video": "videos/paired_closing_rear_D_nlp_baseline.mp4",
+      "poster": "posters/paired_closing_rear_D_nlp_baseline.jpg",
+      "video_sha256": "ca2440f3ca2aab39e45b32e63eec357f5bbf7a0c7213d092e2dabedafbad8778",
+      "frames_encoded": 340,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "split_pairs_verified": 339,
+      "interpretation": "NLP failure/invalid-plan rejection led to fallback. Check the recorded solver-status counts; fallback execution later crossed the road boundary. Feasible-iterate recovery did not fix the closing-rear or dense clips in this run."
+    },
+    {
+      "id": "paired_closing_rear_D_nlp_validated_feasible_v1",
+      "arm": "D",
+      "scenario": "closing_rear",
+      "mode": "reactive",
+      "variant": "validated_feasible_v1",
+      "group": "paired",
+      "outcome": "off_road",
+      "valid_merge": false,
+      "fallback_plans": 68,
+      "plans": 68,
+      "initial_state_sha256_without_clock": "fe1e48e6f61f802e5e121b462d6071bcdd3fe869b19fde9fa425d5e8622f3121",
+      "traffic_population_sha256": "f7de39edd256ced882f83a7987829fef38d3f12ca99a126c29603804f6d9b48a",
+      "result_sha256": "df8e8d3d792c0d19742a250e5025e78f02ac51c663ff707e7ed92563f58c78ce",
+      "plans_sha256": "cb16ee5d788b8a74cf0aa9ec5f142c90530624a41fc458433a5500c157c15342",
+      "terminal_road_clearance_m": -2.7278478349467283,
+      "terminal_contacts": [],
+      "candidate_rejections": {
+        "rej_nlp_failed_or_invalid": 68
+      },
+      "solver_status_counts": {
+        "Maximum_Iterations_Exceeded": 68
+      },
+      "fallback_envelope_counts": {
+        "False": 36,
+        "True": 32
+      },
+      "video": "videos/paired_closing_rear_D_nlp_validated_feasible_v1.mp4",
+      "poster": "posters/paired_closing_rear_D_nlp_validated_feasible_v1.jpg",
+      "video_sha256": "3ce94b1333d988493570ceba60635be3994054ac988fa1a0d71ad844f262bff9",
+      "frames_encoded": 341,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "split_pairs_verified": 340,
+      "interpretation": "NLP failure/invalid-plan rejection led to fallback. Check the recorded solver-status counts; fallback execution later crossed the road boundary. Feasible-iterate recovery did not fix the closing-rear or dense clips in this run."
+    },
+    {
+      "id": "paired_dense_mixed_8_D_nlp_baseline",
+      "arm": "D",
+      "scenario": "dense_mixed_8",
+      "mode": "reactive",
+      "variant": "baseline",
+      "group": "paired",
+      "outcome": "off_road",
+      "valid_merge": false,
+      "fallback_plans": 68,
+      "plans": 68,
+      "initial_state_sha256_without_clock": "b4ebf4514687bae83fffc3118b6d96d6f5d506547e05392de8b4dd848149ced4",
+      "traffic_population_sha256": "898c32a61ba96cbf53445559d8669871c7d02f5f93276a13674c7e12469323b0",
+      "result_sha256": "6073b52eba6a7e67a8b5f4ac508519c886038322b170727ddb73837624789a0e",
+      "plans_sha256": "ccbe5adde53c10a1060136cf9dac455948e6bf24671a2604a65d632ea298bac7",
+      "terminal_road_clearance_m": -2.727849738135917,
+      "terminal_contacts": [],
+      "candidate_rejections": {
+        "rej_nlp_failed_or_invalid": 68
+      },
+      "solver_status_counts": {
+        "Maximum_Iterations_Exceeded": 68
+      },
+      "fallback_envelope_counts": {
+        "False": 36,
+        "True": 32
+      },
+      "video": "videos/paired_dense_mixed_8_D_nlp_baseline.mp4",
+      "poster": "posters/paired_dense_mixed_8_D_nlp_baseline.jpg",
+      "video_sha256": "0c5457a2915c23e84bf596fde1d817e4a6dc693dec092469085a0f6ca1afcfa7",
+      "frames_encoded": 341,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "split_pairs_verified": 340,
+      "interpretation": "NLP failure/invalid-plan rejection led to fallback. Check the recorded solver-status counts; fallback execution later crossed the road boundary. Feasible-iterate recovery did not fix the closing-rear or dense clips in this run."
+    },
+    {
+      "id": "paired_dense_mixed_8_D_nlp_validated_feasible_v1",
+      "arm": "D",
+      "scenario": "dense_mixed_8",
+      "mode": "reactive",
+      "variant": "validated_feasible_v1",
+      "group": "paired",
+      "outcome": "off_road",
+      "valid_merge": false,
+      "fallback_plans": 68,
+      "plans": 68,
+      "initial_state_sha256_without_clock": "b4ebf4514687bae83fffc3118b6d96d6f5d506547e05392de8b4dd848149ced4",
+      "traffic_population_sha256": "898c32a61ba96cbf53445559d8669871c7d02f5f93276a13674c7e12469323b0",
+      "result_sha256": "f476e6a8963e6fc3483426da08becee54cf5333ed013edb2c160745737985dee",
+      "plans_sha256": "81eeb70d1da84cb199871532787627a9f1616f973dfa9c86496afddea14d244b",
+      "terminal_road_clearance_m": -2.6860853534669324,
+      "terminal_contacts": [],
+      "candidate_rejections": {
+        "rej_nlp_failed_or_invalid": 68
+      },
+      "solver_status_counts": {
+        "Maximum_Iterations_Exceeded": 68
+      },
+      "fallback_envelope_counts": {
+        "False": 36,
+        "True": 32
+      },
+      "video": "videos/paired_dense_mixed_8_D_nlp_validated_feasible_v1.mp4",
+      "poster": "posters/paired_dense_mixed_8_D_nlp_validated_feasible_v1.jpg",
+      "video_sha256": "9e293f0a99558b518b7fa12589c42b0829d889d0b638a10ba209b9da0e04c0c6",
+      "frames_encoded": 341,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "split_pairs_verified": 340,
+      "interpretation": "NLP failure/invalid-plan rejection led to fallback. Check the recorded solver-status counts; fallback execution later crossed the road boundary. Feasible-iterate recovery did not fix the closing-rear or dense clips in this run."
+    }
+  ]
+}

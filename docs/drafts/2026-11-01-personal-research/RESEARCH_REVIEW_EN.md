@@ -1,5 +1,11 @@
 # Safety funnels research and simulator integration review
 
+<!-- carla-review-update-20261102 -->
+## Latest CARLA video update — 2 November 2026
+
+The new [English demo review and all 18 videos](video_update_20261102/REPORT_EN.md) includes an observed success and failure for each arm, simultaneous chase/overhead views, the D feasible-iterate comparison, and the D repeated-run outcome discrepancy. These are synthetic demos and remain outside confirmatory results tables. Earlier videos and prediction results below retain their original source/date.
+
+
 Prepared by Son Seongmin for team review, 1 November 2026.
 
 I kept the team's central question: how far can lightweight merge planners go when their safety margins account for measured errors and vehicle dynamics? My individual work adds reproducible experiments, learned traffic prediction comparisons, failure diagnostics, and a working connection from the four planners through an Autoware controller to CARLA. The most tangible result is that we can now watch our actual planner outputs drive vehicles in a multi-vehicle merge scene and inspect where they fail.
@@ -68,7 +74,7 @@ In the preceding dense-scene receipt, all eight runs completed as software execu
 
 Earlier wide-gap CARLA receipts included successful A/B/C/D runs as well as D off-road failures. Both are retained. We should explain why dense C/D planning falls back before changing the scene to obtain a more attractive video.
 
-## Demonstration videos
+## Earlier demonstration videos (historical checkpoint)
 
 Eight actual CARLA camera recordings are now available from source `0080f4af12a665bb463b3d6b4178365db5482f95`, published on 1 November 2026 at 02:13 KST. Each clip uses the Autoware controller, the dense eight-NPC scene and CV prediction. The A/B/C/D initial conditions match within each traffic mode. These are development demonstrations, not independent safety trials.
 
