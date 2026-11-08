@@ -21,7 +21,7 @@
 
 주요 코드: [Autoware 제어 연결](https://github.com/GORANRI/safety-funnel-lab/commit/fe84d22), [MPC/PID 주행](https://github.com/GORANRI/safety-funnel-lab/commit/1508b4a8c3ce6c9de30222ec0fad58a403e77076), [C 오프라인 조기 가속 탐색](https://github.com/GORANRI/safety-funnel-lab/commit/decfe20ac730083f54003dabc7efb7ceeb60a3bb), [C 실주행용 개발 변형](https://github.com/GORANRI/safety-funnel-lab/commit/f7ff9d25f52cc1a9332018e9db93432992bcd722). 개인 브랜치의 변경 제안이지 팀 핵심 코드 패치가 아니다.
 
-사용자 요청에 따라 기존 7개 영상을 유지하고, C 합류 영상만 별도 개발 장면에서 시도할 예정이다. 이 장면은 요청한 뒤차 기준점 위치를 기존 nominal −45 m에서 −60 m로 바꾸며, 앞차 위치·주변차 속도와 기본 C 제약은 유지한다([장면 코드](https://github.com/GORANRI/safety-funnel-lab/commit/664be16ddf7f7bc7cae38662192f0f2f835145a5)). 실행·합류 여부는 아직 확인되지 않았다. 성공하더라도 다른 7개와 같은 조건의 비교 사례가 아님을 표시한다.
+사용자 요청에 따라 기존 7개 영상을 유지하고, C 합류 영상만 별도 개발 장면에서 촬영했다. 이 장면은 요청한 뒤차 기준점 위치를 기존 nominal −45 m에서 −60 m로 바꾸며, 앞차 위치·주변차 속도와 기본 C 제약은 유지한다([장면 코드](https://github.com/GORANRI/safety-funnel-lab/commit/664be16ddf7f7bc7cae38662192f0f2f835145a5)). 사용자 보고상 C는 720프레임에서 최종 4.683334초 목표 차선을 유지해 합류가 관측됐고, 충돌·fallback·비상 override는 없었다. 720프레임 모두 Autoware 일반 제어 적용이 기록됐다. 실제 시작 시 기준점 차이는 앞차 +45.489 m, 뒤차 −58.255 m였다. 이는 나머지 영상과 **같은 조건의 모델 비교가 아닌 별도 시연**이다.
 
 ## 관찰과 해석의 구분
 
@@ -32,6 +32,7 @@
 | nominal A | `town12_autoware_mpc_duration_20261108_142127_3049561/nominal/A` | 개별 개발 시연 |
 | nominal B | `town12_autoware_mpc_duration_20261108_152859_3077861/nominal/B` | 별도 실행 |
 | nominal C·D | `town12_autoware_mpc_duration_20261108_153421_3080855/nominal/{C,D}` | C 저속 종료, D 일부 override |
+| 별도 후방 간격 C | `safety_funnels_wide_rear_demo_20261108_183617_3160940/wide_rear_demo/C` | 합류 관측; 뒤차 위치 조건이 다른 개발 시연 |
 | 후방 접근 A–D | `town12_autoware_mpc_duration_20261108_170013_3118626/closing_rear` | C·D는 일반 Autoware 적용 미확인 |
 
 파일은 개인 Ubuntu PC에 있으며 이 PR에 첨부하지 않았다. 팀에서 볼 수 있는 공유 위치와 파일 무결성은 별도 마련이 필요하다. 위 출처는 결과표가 아니라 작성 시점의 사용자 보고 추적용이다.
