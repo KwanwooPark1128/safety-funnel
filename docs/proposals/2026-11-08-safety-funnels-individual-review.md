@@ -21,6 +21,8 @@
 
 주요 코드: [Autoware 제어 연결](https://github.com/GORANRI/safety-funnel-lab/commit/fe84d22), [MPC/PID 주행](https://github.com/GORANRI/safety-funnel-lab/commit/1508b4a8c3ce6c9de30222ec0fad58a403e77076), [C 오프라인 조기 가속 탐색](https://github.com/GORANRI/safety-funnel-lab/commit/decfe20ac730083f54003dabc7efb7ceeb60a3bb), [C 실주행용 개발 변형](https://github.com/GORANRI/safety-funnel-lab/commit/f7ff9d25f52cc1a9332018e9db93432992bcd722). 개인 브랜치의 변경 제안이지 팀 핵심 코드 패치가 아니다.
 
+사용자 요청에 따라 기존 7개 영상을 유지하고, C 합류 영상만 별도 개발 장면에서 시도할 예정이다. 이 장면은 요청한 뒤차 기준점 위치를 기존 nominal −45 m에서 −60 m로 바꾸며, 앞차 위치·주변차 속도와 기본 C 제약은 유지한다([장면 코드](https://github.com/GORANRI/safety-funnel-lab/commit/664be16ddf7f7bc7cae38662192f0f2f835145a5)). 실행·합류 여부는 아직 확인되지 않았다. 성공하더라도 다른 7개와 같은 조건의 비교 사례가 아님을 표시한다.
+
 ## 관찰과 해석의 구분
 
 사용자 보고에 따르면 별도 nominal 실행에서 A·B·D는 정의된 차체/차선 유지 기준의 합류 관측을 충족했고, C는 비상 제동 후 저속 운용 범위 이탈로 종료됐다. 각각의 사례에서 충돌 센서 기록은 없었다. D에는 비상 override가 일부 있었다. 후방 접근 장면에서는 A·B·C·D 모두 충돌 센서가 기록됐다. 특히 C·D는 기록된 81프레임 전부 비상 제동 override였으며 ROS MPC/PID 출력은 있었지만 **비상 override 없는 일반 제어 적용은 관측되지 않았다.**
