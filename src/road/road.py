@@ -58,7 +58,7 @@ class MergeRoad:
             raise ValueError("drop_at must be positive")
 
         if segments is None:
-            # Straight. A bend was tried and removed; DESIGN_NOTES.md section 4.
+            # Straight. A bend was tried and removed; DESIGN.md section 4.
             segments = [Segment(400.0)]
 
         self.curve = ReferenceCurve(segments, ds=ds)

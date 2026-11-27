@@ -11,7 +11,7 @@
 
 `binding` is the check with the smallest margin, so `rejection_histogram` counts
 the WORST constraint per candidate, not every violated one. Which check actually
-rejects is measured: tools/envelope_probe.py, DESIGN_NOTES.md section 5.2.
+rejects is measured: tools/envelope_probe.py, DESIGN.md section 5.2.
 """
 from __future__ import annotations
 

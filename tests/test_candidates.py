@@ -1,6 +1,6 @@
 """Candidate generation -- the closed forms the cheap planner is built on.
 
-Week 3 (design doc v6.0 Section 3.2a). These are polynomials with prescribed
+Week 3 (DESIGN.md section 5.1). These are polynomials with prescribed
 boundary conditions, so every property here is checkable against the definition
 rather than against a previous run. If a boundary condition silently stops
 holding, every trajectory the planner emits is subtly wrong and the closed-loop

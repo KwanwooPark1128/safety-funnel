@@ -7,7 +7,7 @@ predict (the lateral-force drag term the point mass has no notion of, actuator
 limits, a late plan). There is deliberately no position term: the plan's s(t)
 is re-anchored at every replan, so position error only accumulates within one
 plan, and how large it gets over a horizon is exactly the longitudinal margin
-the project measures (DESIGN_NOTES.md section 6).
+the project measures (DESIGN.md section 6).
 
 Anti-windup is conditional integration: the integrator holds while the output
 is saturated in the direction the error pushes.

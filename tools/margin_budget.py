@@ -4,7 +4,7 @@
     r_lat(tau) = q(|ego tracking error, lateral|, tau)
 
 at the exceedance levels the design fixed in advance, epsilon in {0.20, 0.10,
-0.05, 0.01} (DESIGN_NOTES.md section 6). The two sources are not assumed
+0.05, 0.01} (DESIGN.md section 6). The two sources are not assumed
 independent: each gets epsilon/2 (union bound), so the sum is exceeded with
 probability at most epsilon.
 

@@ -1,4 +1,4 @@
-# Scenario splits and traffic modes. Design doc v6.0.
+# Scenario splits and traffic modes. DESIGN.md sections 4, 8 and 9.3.
 #
 # This file is the contract: seeds, strata and traffic semantics are fixed HERE,
 # before any results exist, so "what we tuned on" and "what we report" can never

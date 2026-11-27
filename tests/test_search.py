@@ -1,6 +1,6 @@
 """Cost and selection -- the planner's preferences, as behaviour.
 
-Week 3 (design doc v6.0 Section 3.2). A cost function is only defensible if what
+Week 3 (DESIGN.md section 5.3). A cost function is only defensible if what
 it PREFERS can be stated and checked. These tests do not pin weights or cost
 values; they pin the orderings the structure is supposed to produce, so tuning
 on the design split can move the numbers without silently reversing a

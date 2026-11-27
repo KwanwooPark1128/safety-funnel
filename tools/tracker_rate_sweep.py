@@ -1,6 +1,6 @@
 """Tracker rate selection: time constants across the speed envelope.
 
-Design doc v6.0; DESIGN_NOTES.md section 10. The v1.0 justification quoted the closed-loop
+DESIGN.md section 10. The v1.0 justification quoted the closed-loop
 eigenvalues at V = 15 m/s and stopped there. This produces the whole curve, so
 the rate can be picked from the worst case rather than from one convenient
 speed, and so the choice is robust to the LQR weights rather than an artefact

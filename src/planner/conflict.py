@@ -1,7 +1,7 @@
 """The traffic check: would this candidate, inflated by the margin, touch a car?
 
 Every other car is predicted at constant velocity in its lane (decided: it
-predicts exiD better than IDM at every horizon, DESIGN_NOTES.md section 8). At
+predicts exiD better than IDM at every horizon, DESIGN.md section 8). At
 every sample of a candidate the ego's body is a rectangle turned by its
 heading, grown by the margin, and a car's body is a lane-aligned rectangle;
 the candidate conflicts if they overlap at any sample (separating-axis test,

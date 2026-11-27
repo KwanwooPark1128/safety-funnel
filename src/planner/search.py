@@ -124,7 +124,7 @@ def plan(
 
     # Work is what the planner actually evaluated, not what it kept. The
     # traffic check is counted separately: it scales with the cars, and the
-    # latency model has not been calibrated on it yet (DESIGN_NOTES.md section 12).
+    # latency model has not been calibrated on it yet (DESIGN.md section 12).
     n_samples = len(sampled[0].t) if sampled else 0
     work_units = len(sampled) * n_samples
     traffic_work = len(survivors) * n_samples * len(checked)

@@ -5,7 +5,7 @@
     longitudinal  looked up by TIME: how far along and how fast should it be now
 
 That split is the path-speed decomposition the planner is built on
-(DESIGN_NOTES.md section 5.1), and it is what makes the two tracking errors
+(DESIGN.md section 5.1), and it is what makes the two tracking errors
 separable: lateral error is geometric, longitudinal error is lateness.
 
 Time is absolute. `t0` is when the state the plan started from was OBSERVED,

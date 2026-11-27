@@ -92,7 +92,7 @@ lint: venv
 	@$(PY) -m compileall -q src tests && echo "compile ok"
 
 reproduce:
-	@echo "not implemented yet -- week 8 gate (design doc v6.0)"
+	@echo "not implemented yet -- DESIGN.md section 11"
 	@exit 1
 
 clean:

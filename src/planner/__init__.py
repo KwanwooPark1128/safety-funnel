@@ -6,5 +6,5 @@
     D   kinematic bicycle NLP (IPOPT)      higher-fidelity upper bound
 
 All expose plan(...) -> Plan and carry diagnostics on every call.
-DESIGN_NOTES.md sections 2, 3, 5 and 12.
+DESIGN.md sections 2, 3, 5 and 12.
 """

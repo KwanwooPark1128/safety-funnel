@@ -4,7 +4,7 @@
     u = delta [rad]
 
 `tau_slow` is the closed-loop dominant mode and moves with the LQR weights;
-`open_loop_tau_fast` is where the 1/V terms bite. DESIGN_NOTES.md section 10.
+`open_loop_tau_fast` is where the 1/V terms bite. DESIGN.md section 10.
 """
 from __future__ import annotations
 

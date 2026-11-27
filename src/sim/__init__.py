@@ -5,5 +5,5 @@
          +--------------- new state, every 0.1 s ----------------------+
 
 The loop must return the lateral slope and curvature, not just `d`
-(tests/test_search.py). Weeks 3-4; DESIGN_NOTES.md sections 7 and 12.
+(tests/test_search.py). Weeks 3-4; DESIGN.md sections 7 and 12.
 """

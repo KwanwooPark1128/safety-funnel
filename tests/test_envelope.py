@@ -1,6 +1,6 @@
 """Feasibility envelope -- the discarded dynamics, as constraints.
 
-Week 3 (design doc v6.0 Section 3.2b). Each check is tested by CONSTRUCTING a
+Week 3 (DESIGN.md section 5.2). Each check is tested by CONSTRUCTING a
 trajectory that violates exactly that constraint and nothing else, so a verdict
 naming the wrong binding constraint fails here rather than showing up later as
 an unexplained fallback rate.

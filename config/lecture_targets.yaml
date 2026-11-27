@@ -3,7 +3,7 @@
 # Tests read this file. A target left as `null` makes its test SKIP with a
 # reason -- it never silently passes.
 #
-# Design doc v6.0: "the lecture study task is the test suite".
+# DESIGN.md section 10: the lecture study tasks are the test suite.
 #
 # Status: all targets located in Lecture_2_3.pdf and reproduced.
 # Cf and Cr are not printed in the slides; they were recovered from the
@@ -25,7 +25,7 @@ lqr_closed_loop:
   # "Feedback: One Gain, and What Replaces It".
   # Note Q puts zero weight on the error RATES -- diag(1, 0, 1, 0), not diag(1,
   # 0.1, 1, 0.1). Using our own weights instead moves these poles a long way,
-  # which is the point DESIGN_NOTES.md makes about tau_slow being a design choice.
+  # which is the point DESIGN.md makes about tau_slow being a design choice.
   V: 15.0
   Cf: 40000.0               # [N/rad] per tyre, recovered
   Cr: 50000.0               # [N/rad] per tyre, recovered

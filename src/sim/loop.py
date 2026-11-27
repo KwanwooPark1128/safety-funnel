@@ -17,7 +17,7 @@ Per planning tick:
      deadline miss: hold the previous plan.
   4. If the active plan has less than `min_horizon_left` seconds left, switch to
      the declared fallback (hold lane, shed speed) from the current observation.
-     Steps 3-4 are the deadline-miss policy fixed in advance (DESIGN_NOTES.md
+     Steps 3-4 are the deadline-miss policy fixed in advance (DESIGN.md
      section 7).
 
 Where a new plan starts -- TRAJECTORY STITCHING. While the car is within

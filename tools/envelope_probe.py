@@ -1,6 +1,6 @@
 """Which constraint actually does the rejecting, and where on the road.
 
-Design doc v6.0 Section 3.2b. The envelope has six checks. This tool measures
+DESIGN.md section 5.2. The envelope has six checks. This tool measures
 which of them actually rejects rather than asserting it, and prints enough
 detail to argue with. It has already overturned the prediction that used to
 stand in src/planner/envelope.py: the lateral-acceleration bound rejects
@@ -200,7 +200,7 @@ def main() -> int:
     ap.add_argument("--bend", type=float, default=None, metavar="R",
                     help="add a bend of this radius [m]; highway geometry wants R >= 400")
     ap.add_argument("--sweep", action="store_true",
-                    help="the full state sweep behind the numbers in README.md")
+                    help="the full state sweep behind the numbers in DESIGN.md section 5.2")
     args = ap.parse_args()
 
     segments = None

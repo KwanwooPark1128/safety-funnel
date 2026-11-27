@@ -13,7 +13,7 @@ Thrun et al., "Stanley: The Robot that Won the DARPA Grand Challenge", J. Field
 Robotics 23(9), 2006 -- cited in the Lecture 2/3 references. Chosen over LQR
 because its behaviour is fixed by one gain and a sign convention, both testable,
 whereas LQR's Q and R move the implied tracking rate by 3.7x
-(tools/tracker_rate_sweep.py, DESIGN_NOTES.md section 3).
+(tools/tracker_rate_sweep.py, DESIGN.md section 3).
 
 The feed-forward is kinematic on purpose. The plant understeers, so on a curve
 this leaves a small lateral error for the feedback to take up -- that error is

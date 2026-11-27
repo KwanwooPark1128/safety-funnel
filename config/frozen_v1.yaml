@@ -1,6 +1,6 @@
 # FROZEN PARAMETERS -- NOT YET FROZEN.
 #
-# Design doc v6.0, freeze protocol:
+# DESIGN.md section 9.3, freeze protocol:
 #   tune on the design split -> commit and TAG this file -> only then run held-out.
 #
 # Week 12 writes this file for real. It is committed empty now so the protocol is

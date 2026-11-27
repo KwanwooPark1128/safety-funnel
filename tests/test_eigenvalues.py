@@ -1,6 +1,6 @@
 """Unit test #3 -- A(V) eigenvalues and the Euler/RK4 speed threshold.
 
-Week 1-2 gate (design doc v6.0; DESIGN_NOTES.md).
+Week 1-2 gate (DESIGN.md).
 
 Two speed dependences that the v1.0 rate justification conflated, both pinned
 here. The CLOSED-loop dominant mode does NOT get harder at low speed: it peaks
@@ -38,7 +38,7 @@ from src.model.lateral import (
     tau_slow_sweep,
 )
 
-# Rates the project commits to (DESIGN_NOTES.md).
+# Rates the project commits to (DESIGN.md).
 TRACKER_HZ = 50.0
 PLANT_HZ = 200.0
 ENVELOPE = np.array([2.0, 3.0, 5.0, 8.0, 10.0, 15.0, 20.0, 25.0])
@@ -88,7 +88,7 @@ def test_model_is_undefined_at_rest():
 
 
 # --------------------------------------------------------------------------- #
-# The revised tracker-rate argument (DESIGN_NOTES.md section 10)
+# The revised tracker-rate argument (DESIGN.md section 10)
 # --------------------------------------------------------------------------- #
 def test_closed_loop_is_stable_across_the_envelope():
     for V in (2.0, 5.0, 10.0, 15.0, 25.0):

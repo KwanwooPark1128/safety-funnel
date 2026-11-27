@@ -8,7 +8,7 @@ Composed curvature, with sigma = 1 - kappa_r*d:
     kappa = (sigma^2*kappa_r + sigma*d'' + 2*kappa_r*d'^2) / (sigma^2 + d'^2)^1.5
 
 The grid is in DURATIONS, not distances: a_lat = 5.7735*w/T^2, so the speed
-cancels. DESIGN_NOTES.md section 5.1.
+cancels. DESIGN.md section 5.1.
 """
 from __future__ import annotations
 

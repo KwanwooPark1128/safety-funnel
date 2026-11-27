@@ -82,7 +82,7 @@ Every one is now **MEASURED** from exiD (p5–p95; `config/exid_merge.yaml`,
 What this changes. The old speed range (8–20) sat mostly BELOW real merges,
 and 8 m/s was the only place the steering-rate check ever rejected anything
 (14.7% of all rejections). Over the measured range it rejects none — see the
-sweep in `README.md`.
+sweep in `DESIGN.md` section 5.2.
 
 ## 5. Rates and splits
 

@@ -10,15 +10,18 @@ instead of working around them.
 - AI에게 맡길 일: 정해진 명령으로 실험 돌리고 결과 정리, 그림, 보고서·발표 초안, 근거 자료 조사, `tools/` 안의 작은 독립 도구.
 - 새 숫자 만들기 금지(출처 필수), 최종 시험 장면(1000–1299) 실행 금지, 실패하면 그대로 보고, PR 하나에 일 하나(300줄 이하).
 - PR 설명은 쉬운 한국어로: 무엇을 했나 / 왜 / 어떻게 다시 만드나 / 확인 못 한 것.
+- 설계 문서는 `DESIGN.md` 하나뿐입니다(쉬운 한국어 요약은 `docs/overview-ko.md`). 지금 할 일은 `DESIGN.md` 11절에 있습니다.
+- CARLA/Autoware, 학습 후보, 카메라는 메인 결론(`DESIGN.md` 9.5절 그래프)이 나온 뒤에 합니다. 그 전엔 새 작업 금지.
 
 ## 1. The project in five lines
 
 Point-mass planner + a **measured** safety margin (arm C) vs a kinematic-bicycle NLP
 planner (arm D) for merging from an ending lane. Arms: A no margin, B constant
-margin, C measured margin, D bicycle NLP. All values come from the lecture,
+margin, C measured margin, D bicycle NLP. The design document is `DESIGN.md`
+(v7.0); open tasks are in its section 11. All values come from the lecture,
 cited papers, or exiD measurements (`config/constants.md`). Pass criteria S1–S8
-are declared in the team's design document (v5.0) and must not be changed after
-seeing results.
+are in `DESIGN.md` section 9.4 (declared in v5.0, unchanged) and must not be
+changed after seeing results.
 
 ## 2. Hard rules
 
@@ -54,6 +57,9 @@ seeing results.
 10. **Names and files.** Use descriptive names (`margin_exceedance_table.py`),
     not session labels (`stage7`, `C2`, `D2`, `v2`). No notes in the repository
     root. Do not force-add files that `.gitignore` excludes.
+11. **Scope.** CARLA/Autoware, learned candidate proposals and camera
+    perception are paused until the conclusion figure (`DESIGN.md` section
+    9.5) is answered. Do not start new work on them (`DESIGN.md` section 11.4).
 
 ## 3. What you may do
 

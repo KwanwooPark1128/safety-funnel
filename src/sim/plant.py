@@ -2,7 +2,7 @@
 
     command (a, delta_cmd)  ->  actuators  ->  dynamic bicycle, RK4 at 200 Hz
 
-One rung above every planning model (DESIGN_NOTES.md section 7), so every arm,
+One rung above every planning model (DESIGN.md section 7), so every arm,
 D included, plans for a car that is not quite the one it drives.
 
 Actuators, in the order a command passes through them:

@@ -1,6 +1,6 @@
 """Unit test #4 -- analytic Jacobians vs finite differences, to ~1e-10.
 
-Week 1-2 gate (design doc v6.0; DESIGN_NOTES.md).
+Week 1-2 gate (DESIGN.md).
 
 These Jacobians are not decoration: arm D hands the kinematic bicycle to IPOPT,
 which differentiates through them on every solve. A wrong dA/dx does not raise --
