@@ -157,6 +157,22 @@ TRAINING recordings; the held-out ones check the result,
 | IDM `s0` | 2.0 m | REFERENCE | Treiber 2000. Not identifiable: exiD's mainline hardly stops | — |
 | prediction error of other cars | 95th pct, constant velocity: 0.39 / 3.24 / 8.56 / 16.11 m at 1 / 3 / 5 / 7 s | **MEASURED** | `tools/exid_prediction.py`: 15,717 prediction starts on target-lane vehicles, held-out recordings only (`config/prediction_error.yaml`). The fitted IDM predicts WORSE at every horizon (11.93 m at 5 s), as Bhattacharyya et al. 2020 also found on highD (RMSE at 5 s: constant speed 2.42 m, IDM 8.02 m). Our constant-velocity RMSE at 5 s, 3.86 m, sits between highD's 2.42 and NGSIM's 6.68 (Deo & Trivedi 2018) | **Decided:** the ego predicts at constant velocity; IDM only drives the traffic |
 
+## 5c. Arm D — `src/planner/nlp.py`
+
+Everything else D uses — the vehicle, the envelope's limits, the cost and its
+weights, the margin rule — is the entry above that A–C use.
+
+| Constant | Value | Tag | Provenance | To harden |
+|---|---|---|---|---|
+| node spacing | 0.1 s (70 nodes over 7 s) | DERIVED | The planning period: the plan is replaced every period, so its inputs need change no more often. The checks read the result every 0.02 s, as for the grid | — |
+| integrator | RK4, one step per node; 5 sub-steps per node for the checks | DERIVED | The repository's own discretiser (`src/model/base.py`); 0.1 s / 0.02 s = 5 | — |
+| IPOPT options | the documented defaults (`tol` 1e-8, `max_iter` 3000, `constr_viol_tol` 1e-4, `bound_relax_factor` 1e-8) | REFERENCE | IPOPT options reference, <https://coin-or.github.io/Ipopt/OPTIONS.html>. Output silenced only | — |
+| inequality tightening | 1e-4 inside every bound | DERIVED | IPOPT's `constr_viol_tol`: a converged solution may still violate a constraint by this much, so it is held this far inside, and the exact checks after the solve see what the solver promised | — |
+| one solve per gap | behind all cars of the target lane, between two neighbours, ahead of all | **DECIDED** 2026-11-30 | A local optimiser keeps to the side of a car it starts on (de Groot et al., *IEEE T-RO* 2024). Measured, handed the choice: 16 of 40 design starts stalled at `max_iter`, 4 found no plan | — |
+| gaps not solved | those the end of the horizon cannot reach | DERIVED | From the NLP's own constraints: friction `μg`, top speed, the margin at 7 s, body extents. Braking-side distance counted along the path (decimetres off over a lane change) | — |
+| staying in the lane that ends, not solved | when braking at `μg` cannot stop before the drop | DERIVED | `v0² / (2μg) > drop − s0`: infeasible on the NLP's own constraints | — |
+| deadline of one plan | 6 s of counted delay, shared equally by its solves | DERIVED | `horizon − min_horizon_left` = 7 − 1 s: a later plan has less than 1 s left on arrival and the deadline-miss policy replaces it by the fallback (`src/sim/loop.py`, `arm_d_planner`) | Inherits `min_horizon_left`, a CHOSEN value |
+
 ---
 
 ## 6. The one constant that needs explaining out loud
