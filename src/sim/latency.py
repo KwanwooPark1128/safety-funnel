@@ -29,8 +29,8 @@ fitted jointly with the other two on states with and without traffic. Without
 it the delay a run applied was the no-traffic one: 15 ms where planning with
 traffic took several times that.
 
-Arm D counts its work differently (IPOPT iterations); it gets its own factor,
-measured the same way.
+Arm D counts its work differently (IPOPT iterations); it gets its own factors,
+measured on the same machine and fitted on relative error (below).
 """
 from __future__ import annotations
 
@@ -57,11 +57,16 @@ SECONDS_PER_WORK_UNIT = 3.824e-7
 SECONDS_PER_TRAFFIC_UNIT: float | None = 5.570e-8
 
 # Arm D (planner/nlp.py): work is IPOPT iterations, traffic work iterations x
-# the cars in the NLP. Measured the same way, `tools/latency_calibrate.py --arm D`.
-# Not measured yet: until it is, an arm-D run with latency refuses to start.
-ARM_D_SECONDS_FIXED: float | None = None
-ARM_D_SECONDS_PER_ITERATION: float | None = None
-ARM_D_SECONDS_PER_CAR_ITERATION: float | None = None
+# the cars in the NLP. Measured by `make latency ARGS="--arm D --repeats 3
+# --scenes 40"` at 11d370b, clean tree, on the same machine idle, one thread
+# (Makefile), 2026-11-30: 32 states without traffic plus the starts of design
+# seeds 0-39, IPOPT run to its own limit (31-9,044 iterations, 0.08-31 s a
+# plan). Least squares on the relative error, no fixed term (the tool says
+# why): error median 8.8%, p95 49.5%, max 87.8%. Planning wall time median
+# 0.60 s; p99 25.3 s without the loop's deadline, which these factors set.
+ARM_D_SECONDS_FIXED: float | None = 0.0
+ARM_D_SECONDS_PER_ITERATION: float | None = 2.4192e-3
+ARM_D_SECONDS_PER_CAR_ITERATION: float | None = 1.3706e-4
 
 
 @dataclass(frozen=True)

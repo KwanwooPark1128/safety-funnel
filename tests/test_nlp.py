@@ -23,6 +23,7 @@ from src.planner.envelope import Envelope
 from src.planner.nlp import NlpPlanner, _gap_open, kinematics, rear_axle_state
 from src.planner.search import plan as grid_plan
 from src.road import MergeRoad
+from src.sim.loop import LoopConfig, arm_d_planner
 
 ROAD = MergeRoad()
 START = dict(s0=75.0, d0=ROAD.dropping.d_center, v0=21.0, acc0=0.0, v_ref=24.0)
@@ -90,7 +91,7 @@ def test_d_keeps_clear_of_a_slow_car_with_the_arms_margin():
     passes the same conflict check, margin included, as any grid candidate."""
     slow = (Actor(1, 0, 95.0, 15.0, 4.5, 1.8),)
     m = MarginProfile(tau=(0.0, 7.0), lon=(0.5, 5.0), lat=(0.2, 0.2))
-    d = NlpPlanner(node_dt=0.1).plan(ROAD, **START, actors=slow, margin=m)
+    d = arm_d_planner(LoopConfig()).plan(ROAD, **START, actors=slow, margin=m)
     grid = grid_plan(ROAD, **START, actors=slow, margin=m)
     assert not d.is_fallback
     assert conflicts(d.trajectory, slow, ROAD, P, m) == []
@@ -128,7 +129,7 @@ def test_d_solves_once_per_gap_of_the_target_lane():
     """Changing lanes past one car: behind it or ahead of it, one solve each;
     staying in the lane that ends: one."""
     slow = (Actor(1, 0, 95.0, 15.0, 4.5, 1.8),)
-    d = NlpPlanner(node_dt=0.1).plan(ROAD, **START, actors=slow)
+    d = arm_d_planner(LoopConfig()).plan(ROAD, **START, actors=slow)
     assert d.diagnostics.n_candidates == len(d.diagnostics.iterations) == 3
 
 
@@ -155,3 +156,12 @@ def test_the_solves_of_a_plan_share_its_deadline():
     spent = (delay.seconds_fixed + delay.seconds_per_unit * d.work_units
              + delay.seconds_per_traffic_unit * d.traffic_work)
     assert spent <= 6.0
+
+
+def test_the_loop_runs_d_with_its_own_deadline():
+    """Nodes one planning period apart; a plan done before it would arrive
+    with less than min_horizon_left of its horizon left."""
+    cfg = LoopConfig()
+    planner = arm_d_planner(cfg)
+    assert planner.node_dt == pytest.approx(1.0 / cfg.planner_hz)
+    assert planner.deadline_s == pytest.approx(cfg.grid.horizon - cfg.min_horizon_left)
