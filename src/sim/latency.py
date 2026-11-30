@@ -22,8 +22,15 @@ factor was measured once on the reference machine below with
 tools/latency_calibrate.py and is frozen here; the wall-clock of every call is
 still logged, and its p99 is what the report quotes as real-time performance.
 
-Arm D (week 9) counts its work differently (IPOPT iterations); it gets its own
-factor, measured the same way.
+The traffic check is counted apart (`traffic_work`: survivors x samples x cars
+checked, planner/search.py) because it scales with the cars, not with the
+candidates, and it costs a different amount per unit. It has its own factor,
+fitted jointly with the other two on states with and without traffic. Without
+it the delay a run applied was the no-traffic one: 15 ms where planning with
+traffic took several times that.
+
+Arm D counts its work differently (IPOPT iterations); it gets its own factor,
+measured the same way.
 """
 from __future__ import annotations
 
@@ -37,10 +44,17 @@ from dataclasses import dataclass
 # proportional-only measurement taken while another job loaded the CPU gave
 # 2.34e-6 s/unit -- which is why this is measured once, idle, and frozen,
 # rather than read off each run.
-#   120 states, 3,618-18,954 work units: 2.689 ms + 4.905e-7 s/unit, residual
-#   p95 2.86 ms. Planning wall time median 7.4 ms, p99 16.1 ms.
-SECONDS_FIXED = 2.689e-3
-SECONDS_PER_WORK_UNIT = 4.905e-7
+#   2026-09-27, no traffic, 120 states: 2.689 ms + 4.905e-7 s/unit.
+#   2026-11-30, refitted jointly with the traffic check on the same machine,
+#   idle (WSL2 kernel 6.18, Python 3.12.3): the 120 states without traffic
+#   plus the starts of design seeds 0-39 at the 4 s and 7 s horizons, 3,618-
+#   18,954 work units and 7,035-138,996 traffic units. Residual p95 2.55 ms
+#   without traffic, 2.28 ms with. Planning wall time median 7.3 / 10.9 ms,
+#   p99 14.2 / 16.8 ms, without / with traffic. Code: 932b702 plus this file's
+#   traffic term, src/sim/loop.py passing it, and the tool's traffic states.
+SECONDS_FIXED = 3.786e-3
+SECONDS_PER_WORK_UNIT = 3.824e-7
+SECONDS_PER_TRAFFIC_UNIT: float | None = 5.570e-8
 
 
 @dataclass(frozen=True)
@@ -50,18 +64,23 @@ class LatencyModel:
     mode: str = "work"
     seconds_per_unit: float = SECONDS_PER_WORK_UNIT
     seconds_fixed: float = SECONDS_FIXED
+    seconds_per_traffic_unit: float | None = SECONDS_PER_TRAFFIC_UNIT
 
     def __post_init__(self) -> None:
         if self.mode not in ("work", "zero"):
             raise ValueError(f"latency mode must be 'work' or 'zero', got {self.mode!r}")
 
-    def seconds(self, work_units: int) -> float:
+    def seconds(self, work_units: int, traffic_work: int = 0) -> float:
         if self.mode == "zero":
             return 0.0
-        return self.seconds_fixed + float(work_units) * self.seconds_per_unit
+        if traffic_work and self.seconds_per_traffic_unit is None:
+            raise RuntimeError("the traffic check's delay is not calibrated yet: run "
+                               "tools/latency_calibrate.py on the idle reference machine")
+        return (self.seconds_fixed + float(work_units) * self.seconds_per_unit
+                + float(traffic_work) * (self.seconds_per_traffic_unit or 0.0))
 
-    def ticks(self, work_units: int, tick: float) -> int:
+    def ticks(self, work_units: int, tick: float, traffic_work: int = 0) -> int:
         """Plant ticks until the plan is available. Never zero unless mode='zero'."""
         if self.mode == "zero":
             return 0
-        return max(1, math.ceil(self.seconds(work_units) / tick - 1e-9))
+        return max(1, math.ceil(self.seconds(work_units, traffic_work) / tick - 1e-9))

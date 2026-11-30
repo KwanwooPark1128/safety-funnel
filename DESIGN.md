@@ -306,7 +306,7 @@ predict (10 Hz) -> plan (10 Hz) -> LATENCY -> track (50 Hz) -> plant (200 Hz)
 | plant | Dynamic bicycle, RK4 at 200 Hz, tanh tyre saturation with combined slip. Steering through a 0.2 s first-order lag (Costley et al. 2017) with the rack's slew limit. Cornering stiffness `Cf = 40,000`, `Cr = 50,000` N/rad per tyre, recovered from the lecture tables (§10). |
 | sensor | Pose noise at none / half / Reid et al. 2019 freeway requirement (σ = 0.102 m lateral, 0.245 m longitudinal, 0.26° heading) |
 | tracker | Stanley about the front axle with curvature feed-forward, `k = 1.0`; PI on speed with acceleration fed forward |
-| latency | `2.689 ms + counted work × 0.49 µs`, rounded up to 5 ms ticks, counted from the observation. Calibrated for A–C only; D needs its own (§11) |
+| latency | `3.786 ms + work × 0.382 µs + traffic-check work × 0.056 µs`, rounded up to 5 ms ticks, counted from the observation. Measured idle on the reference machine with and without traffic (2026-11-30). Calibrated for A–C only; D needs its own (§11) |
 
 **The plant is one rung above every planning model,** D included. A baseline
 whose planning model equals the plant is sitting an exam it wrote itself. The
@@ -612,7 +612,7 @@ The plant's RK4 step has 6.97× stability margin at its stiffest speed.
 
 ### 11.1 What this repository has
 
-**Built and tested** (296 tests):
+**Built and tested** (299 tests):
 - models, road
 - candidates, envelope, cost, grid search with fallback
 - the traffic check with the A/B/C margins
@@ -718,7 +718,7 @@ These stay out of every results table until §9.5 is answered.
 | Margin applied over the whole 7 s horizon although the plan is replanned every 0.1 s | Possible over-caution far ahead (§6). Test with §9.6; if confirmed, decide before the freeze whether the margin applies only up to the point a plan can no longer be abandoned (fail-safe planning, T3). |
 | Margin outside the speeds it was fitted on (fallback braking) | Declare a policy before the freeze. |
 | D's latency model and D's margin | Not built (§11.3). |
-| Latency of the traffic check | Calibrated without traffic. With 7–15 cars planning took 22–27 ms median against about 15 ms without. Counted separately as `traffic_work`; calibrate before latency is relied on. |
+| Latency of the traffic check | **Closed (2026-11-30):** the delay now counts it (`traffic_work`, its own measured factor). Idle, planning with traffic takes 10.9 ms median, 16.8 ms p99. The 73 ms median seen in a development batch was the machine's load, not the planner; the old fit left out about 4 ms a plan. |
 | Scene generator must keep the ego-free world crash-free | **Closed:** every scene is run without the ego for `t_max` and redrawn if it crashes (§4). |
 | Sensor noise level for the main comparison | **Closed:** `large`, declared 2026-11-30 (§9.4); the runner's default. |
 | Safety axis: raw RSS saturates | With the ad-rss-lib values almost every merge in traffic is ego-made danger, a human's included (§9.2). Owner to decide before any design-split result. Candidate: keep RSS as the scale, and judge the ego's cut-in against the same RSS quantity measured on every exiD merge — "less safe than 95% of real merges" — with raw RSS still reported. Needs the exiD extraction of §11.3 step 4. |

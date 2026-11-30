@@ -10,7 +10,8 @@ p.31) and nothing is interpolated between them.
 
 Per planning tick:
   1. The planner starts from the state observed NOW, through the sensor.
-  2. Its result is released `latency.ticks(work_units)` plant ticks later.
+  2. Its result is released `latency.ticks(work_units, traffic_work)` plant
+     ticks later.
      Until then the previous plan stays active. The plan's clock starts at the
      OBSERVATION, so a late plan is read further along (tracker/reference.py).
   3. If the planner is still busy at the next planning tick, that tick is a
@@ -343,7 +344,8 @@ def run(road: MergeRoad, start: Start, cfg: LoopConfig = LoopConfig(),
                         else:
                             reinits += 1
                     pl, wall = make_plan(start_rs, acc0, carry)
-                    ticks = cfg.latency.ticks(pl.diagnostics.work_units, h)
+                    ticks = cfg.latency.ticks(pl.diagnostics.work_units, h,
+                                              pl.diagnostics.traffic_work)
                     pending = (pl, wall, t, k + ticks, ticks)
                 else:
                     deadline_misses += 1
