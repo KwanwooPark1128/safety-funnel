@@ -10,7 +10,7 @@ planned once to warm up and then timed `--repeats` times; the per-state median
 wall time is divided by the state's work units.
 
     python tools/latency_calibrate.py [--repeats 7] [--scenes 40]
-    python tools/latency_calibrate.py --arm D [--repeats 3] [--scenes 40]
+    python tools/latency_calibrate.py --arm D [--repeats 3] [--scenes 40]   (make latency ARGS="--arm D")
 """
 from __future__ import annotations
 
@@ -60,6 +60,29 @@ def fit(rows: list) -> None:
           f"{int(r[:, 0].min())}-{int(r[:, 0].max())}")
 
 
+def fit_relative(rows: list) -> None:
+    """Arm D: delay = iterations * a + car-iterations * b, least squares on the
+    RELATIVE error, no fixed term.
+
+    D's plans take 0.08 s to 30 s: least squares on seconds fits the longest
+    and misses the common ones by half (2026-11-30: median error 57%). A
+    plan's time is its solves': outside them it costs about 2 ms, and a fixed
+    or per-solve term fitted alongside comes out negative."""
+    r = np.array(rows, dtype=float)
+    X, t = r[:, :2], r[:, 2]
+    coef, *_ = np.linalg.lstsq(X / t[:, None], np.ones_like(t), rcond=None)
+    rel = np.abs(X @ coef - t) / t
+    with_cars = r[:, 1] > 0
+    print(f"fit       {coef[0]:.4e} s/iteration + {coef[1]:.4e} s/car-iteration, no fixed term")
+    print(f"error     relative, median {np.median(rel):.3f}, p95 {np.percentile(rel, 95):.3f}, "
+          f"max {rel.max():.3f}")
+    print(f"wall      median {np.median(t):.3f} s, p99 {np.percentile(r[:, 3], 99):.2f} s; "
+          f"{int((~with_cars).sum())} plans without cars in the NLP, {int(with_cars.sum())} with")
+    print(f"machine   {platform.processor() or platform.machine()} | {platform.platform()}")
+    print(f"python    {platform.python_version()}")
+    print(f"states    {len(r)}; iterations {int(r[:, 0].min())}-{int(r[:, 0].max())}")
+
+
 def main_d(a) -> int:
     """Arm D: work is IPOPT iterations, traffic work iterations x the cars in the NLP.
 
@@ -90,7 +113,7 @@ def main_d(a) -> int:
             times.append(time.perf_counter() - t0)
         rows.append((pl.diagnostics.work_units, pl.diagnostics.traffic_work,
                      float(np.median(times)), max(times)))
-    fit(rows)
+    fit_relative(rows)
     print("\nFreeze the fit into src/sim/latency.py (ARM_D_*) and config/constants.md.")
     return 0
 
