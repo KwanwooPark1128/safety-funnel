@@ -17,7 +17,7 @@ export PYTHONDONTWRITEBYTECODE := 1
 
 .DEFAULT_GOAL := help
 .PHONY: help venv test test-v gate lint clean reproduce probe sweep tracking latency exid \
-        horizon margin prediction batch
+        horizon margin prediction batch scenes scene-check
 
 help:
 	@echo "make venv      - create the virtualenv and install dependencies"
@@ -32,6 +32,8 @@ help:
 	@echo "make latency   - re-measure seconds per planner work unit (idle machine)"
 	@echo "make exid EXID_ROOT=/path/to/exiD - regenerate config/ from the dataset"
 	@echo "make prediction EXID_ROOT=... - prediction error of mainline cars, held out"
+	@echo "make scenes EXID_ROOT=... - what merging cars meet + real drivers' RSS -> config/exid_scenes.yaml"
+	@echo "make scene-check - drawn scenes against held-out exiD -> results/scene_validation.md"
 	@echo "make reproduce - full held-out batch (not implemented until week 8)"
 	@echo "make clean     - remove caches and generated results"
 
@@ -93,6 +95,14 @@ exid: venv
 prediction: venv
 	@test -n "$(EXID_ROOT)" || (echo "set EXID_ROOT to the unpacked exiD release"; exit 1)
 	$(PY) tools/exid_prediction.py --root "$(EXID_ROOT)"
+
+scenes: venv
+	@test -n "$(EXID_ROOT)" || (echo "set EXID_ROOT to the unpacked exiD release"; exit 1)
+	$(PY) tools/exid_scene_stats.py --root "$(EXID_ROOT)"
+
+# Needs no data: compares drawn scenes with the held-out summary in config/.
+scene-check: venv
+	$(PY) tools/scene_validation.py
 
 lint: venv
 	@$(PY) -m compileall -q src tests && echo "compile ok"

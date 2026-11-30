@@ -68,10 +68,10 @@ def test_a_run_writes_its_provenance_and_one_row_per_episode(tmp_path):
     row = json.loads(rows[0])
     assert (row["seed"], row["arm"], row["mode"]) == (0, "A", "non_reactive")
     assert row["outcome"] in OUTCOMES
-    assert row["scene"]["seed"] == 0 and sum(row["scene"]["cars_per_lane"]) >= 3
+    assert row["scene"]["seed"] == 0 and sum(row["scene"]["cars_per_lane"]) >= 1
     assert row["n_plans"] > 0 and row["planner"]["wall_ms_p99"] > 0.0
     assert row["noise"] == "large"                       # the declared condition
-    assert set(row["rss"]) == {"ego_frames", "ego_time_s", "ego_events", "other_frames",
+    assert set(row["rss"]) == {"ego_frames", "ego_time_s", "ego_events", "other_frames", "calibrated",
                                "max_deficit_m", "collision_fault"}
 
     summary = (out / "summary.md").read_text().splitlines()

@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from src.eval.rss import RSSParams, assess, safe_distance
+from src.eval.rss import HumanBaseline, RSSParams, assess, safe_distance
 from src.road import MergeRoad
 
 ROAD = MergeRoad()
@@ -123,4 +123,71 @@ def test_no_traffic_means_no_danger():
     t = np.arange(0.0, 2.0, DT)
     out = assess(_frames(20.0 * t, np.zeros(t.size), np.full(t.size, 20.0)), None, {}, ROAD)
     assert out == {"ego_frames": 0, "ego_time_s": 0.0, "ego_events": 0, "other_frames": 0,
-                   "max_deficit_m": 0.0, "collision_fault": None}
+                   "max_deficit_m": 0.0, "collision_fault": None,
+                   "calibrated": {"u_rear": None, "u_lead": None, "unsafe_cut_in": None,
+                                  "unsafe_following_frames": 0, "frames": 0,
+                                  "collision_fault": None, "ego_at_fault": False}}
+
+
+# --- against real drivers --------------------------------------------------- #
+# Thresholds stated in the test, so the logic is pinned whatever exiD gives.
+HUMAN = HumanBaseline(cut_in_follower=10.0, cut_in_leader=5.0, following=5.0)
+
+
+def _cut_in(gap_behind):
+    """The ego crosses into lane 0 at t = 2 s, a car `gap_behind` metres (centre to
+    centre) behind it at the same 20 m/s."""
+    t = np.arange(0.0, 6.0, DT)
+    s_e = 50.0 + 20.0 * t
+    d_e = np.interp(t, [1.0, 3.0], [ROAD.dropping.d_center, 0.0])
+    return t, _frames(s_e, d_e, np.full(t.size, 20.0)), _traffic(0, s_e - gap_behind,
+                                                                  np.full(t.size, 20.0))
+
+
+def test_a_cut_in_closer_than_real_drivers_cut_it_is_the_egos():
+    prm = RSSParams.from_config()
+    t, frames, traffic = _cut_in(10.0)
+    out = assess(frames, traffic, DIMS, ROAD, human=HUMAN)["calibrated"]
+    # Behind the ego's back (2.4 m) and the car's front (2.25 m): 5.35 m of gap.
+    need = float(safe_distance(20.0, 20.0, prm.rho_other, prm))
+    assert out["u_rear"] == pytest.approx(need / 5.35, rel=1e-3)
+    assert out["unsafe_cut_in"] and out["ego_at_fault"] and out["frames"] > 0
+
+
+def test_a_cut_in_real_drivers_also_make_is_not_the_egos():
+    t, frames, traffic = _cut_in(30.0)
+    raw = assess(frames, traffic, DIMS, ROAD, human=HUMAN)
+    assert raw["ego_frames"] > 0                       # raw RSS still calls it the ego's
+    out = raw["calibrated"]
+    assert out["u_rear"] < HUMAN.cut_in_follower
+    assert out["unsafe_cut_in"] is False and not out["ego_at_fault"] and out["frames"] == 0
+
+
+def test_a_follower_hitting_after_a_normal_cut_in_is_the_followers():
+    t, frames, traffic = _cut_in(30.0)
+    hit = {"t": 4.0, "car": 1, "induced": False, "ego_part": "rear"}
+    out = assess(frames, traffic, DIMS, ROAD, collision=hit, human=HUMAN)
+    assert out["collision_fault"] == "ego"             # raw: danger began with the cut-in
+    assert out["calibrated"]["collision_fault"] == "other"
+    unsafe = assess(*_cut_in(10.0)[1:], DIMS, ROAD, collision=hit, human=HUMAN)
+    assert unsafe["calibrated"]["collision_fault"] == "ego"
+
+
+def test_following_closer_than_real_drivers_follow_is_the_egos():
+    t = np.arange(0.0, 4.0, DT)
+    s_e = 100.0 + 25.0 * t
+    out = assess(_frames(s_e, np.zeros(t.size), np.full(t.size, 25.0)),
+                 _traffic(0, s_e + 15.0, np.full(t.size, 25.0)), DIMS, ROAD,
+                 human=HUMAN)["calibrated"]
+    assert out["unsafe_following_frames"] == t.size and out["ego_at_fault"]
+    far = assess(_frames(s_e, np.zeros(t.size), np.full(t.size, 25.0)),
+                 _traffic(0, s_e + 80.0, np.full(t.size, 25.0)), DIMS, ROAD,
+                 human=HUMAN)["calibrated"]
+    assert far["unsafe_following_frames"] == 0
+
+
+def test_the_human_thresholds_come_from_exid_and_sit_inside_raw_rss():
+    """Real drivers are inside the raw safe distance at most cut-ins, so their
+    95th percentile of safe-distance-over-gap is well above 1."""
+    h = HumanBaseline.from_config()
+    assert h.cut_in_follower > 1.0 and h.cut_in_leader > 1.0 and h.following > 1.0

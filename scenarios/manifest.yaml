@@ -126,33 +126,44 @@ randomise:
   # The whole mainline is faster (p5-p95 16.7-37.7 m/s): outer lanes run
   # quicker, which matters once lanes 1 and 2 are populated.
   mainline_speed: {min: 20.1, max: 30.6, median: 24.2, units: m/s}
-  # round(lane_density_veh_per_km x 0.4 km of road) per lane, the density drawn
-  # for each lane: 1-4 per lane, 3-12 in all. Was 4-8.
-  mainline_count: {min: 3, max: 12}
+  # round(per-lane density x 0.4 km of road) on each open stretch, the density
+  # drawn per lane (placement below). Was 4-8, then 3-12 with one count per lane.
+  mainline_count: {from: density_per_lane}
   # Length of acceleration lanes that end, 17 of them over 6 locations. Was
   # 120-260. drop_at (260 m) stays above the p95 (249.5 m).
   lane_remaining_at_start: {min: 71.0, max: 250.0, median: 185.0, units: m}
-  # Gaps come from the density and the drivers' desired gaps (placement below).
-  # exiD's accepted gaps (config/exid_merge.yaml, accepted_gap) are the gaps
-  # merging drivers CHOSE: they describe the decision, not the traffic it was
-  # made in, so they are what outcomes are compared against, not what scenes
-  # are drawn from.
-  gap_distribution: from_density_and_desired_gaps
+  # The ego's two target-lane neighbours are drawn from what exiD measured where
+  # merging cars first appear (config/exid_scenes.yaml, entry); the rest from
+  # the density and the drivers' desired gaps (placement below). exiD's ACCEPTED
+  # gaps (config/exid_merge.yaml, accepted_gap) are the gaps merging drivers
+  # chose: they describe the decision, not the traffic it was made in, so they
+  # are what outcomes are compared against, not what scenes are drawn from.
+  gap_distribution: neighbours_at_entry_then_density
   idm_params_per_vehicle: sampled_from_fitted_distribution   # config/idm_params.yaml
   mu: {nominal: 0.8}
-  # DECIDED 2026-11-30 (src/sim/scene.py). Every value is drawn uniformly in
-  # probability over exiD p5-p95, linear between the recorded quantiles. Per
-  # through lane one density and one speed: lane 0 from the target-lane speeds
-  # above, lanes 1 and 2 from the whole mainline. The 0.4 km stretch is centred
-  # on the ego, so there is traffic behind it as well as ahead (exiD: the merging
-  # car had a target-lane follower in 70% of merges). No car starts closer to
-  # its leader than its own IDM desired gap at its speed (s0 + v*T); positions
-  # are otherwise uniform. The planner's reference speed is lane 0's.
+  # DECIDED 2026-11-30 (src/sim/scene.py; checked against the held-out
+  # recordings by tools/scene_validation.py, results/scene_validation.md).
+  # From exiD's TRAINING recordings only (config/exid_scenes.yaml):
+  #   - the ego's entry speed and its target-lane neighbours (gap, speed
+  #     difference) drawn jointly with their Spearman correlations (Gaussian
+  #     copula), each neighbour present with exiD's share; none placed where exiD
+  #     saw none;
+  #   - every other car: round(density x stretch) per open stretch, the density
+  #     time-weighted per lane class; no closer to its leader than its own IDM
+  #     desired gap (s0 + v*T), otherwise uniform; its speed its neighbour's plus
+  #     a measured consecutive-vehicle speed difference, held inside the lane's
+  #     p5-p95. Consecutive gaps are NOT chained: exiD has them only where a
+  #     leader is in view, weighted by vehicles, and chaining them packed lanes
+  #     two to three times too densely.
+  # Every value uniform in probability over p5-p95, linear between quantiles.
+  # The 0.4 km stretch is centred on the ego. The planner's reference speed is
+  # the target-lane leader's (else the follower's, else the ego's).
   placement:
     window: road_length_centred_on_ego
-    speed: one_per_lane
-    min_gap: idm_desired_gap
-    reference_speed: target_lane
+    neighbours: exid_entry_joint
+    other_cars: density_then_desired_gap_then_uniform
+    speeds: measured_consecutive_difference
+    reference_speed: target_lane_leader
 
 # Results are reported PER REGIME, not averaged. One scenario, four interaction
 # characters -- averaging them hides exactly the cases that carry information.
@@ -190,7 +201,7 @@ feasibility_coupling:
   # As implemented (src/sim/scene.py), with every rejection counted per scene:
   #   infeasible  no candidate into lane 0 passes the envelope from the start
   #               (the common grid and envelope, no traffic: arm-independent)
-  #   no_room     a lane's cars do not fit at their desired gaps
+  #   no_room     a stretch's cars do not fit at their desired gaps
   #   crashes     the traffic run alone for t_max has two cars collide
   reference: common_grid_and_envelope_without_traffic
 

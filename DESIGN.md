@@ -131,31 +131,49 @@ Curvature stays an opt-in parameter (R ≥ 400 m).
 | Mainline density | 2.2–10.7 veh/km/lane |
 
 **One seed, one scene** (`src/sim/scene.py`). The same seed gives the same
-scene to every arm and both traffic modes.
+scene to every arm and both traffic modes. The statistics come from exiD's
+**training** recordings (`config/exid_scenes.yaml`, `tools/exid_scene_stats.py`).
+The held-out recordings check the result (`results/scene_validation.md`).
+
+Each exiD statistic is used only for what it measures without bias:
 
 | What | How it is drawn |
 |---|---|
-| Ego | entry speed, and length of lane left (an exiD acceleration lane that ends) |
-| Planner reference speed | lane 0's speed — the grid's speed offsets are measured against it |
-| Per through lane | one density and one speed: lane 0 from target-lane speeds, lanes 1–2 from the whole mainline |
-| Cars per lane | round(density × 0.4 km), each with its own exiD driver |
-| Courtesy | lane-0 drivers yield with exiD's net 1.5% |
+| The ego and its two neighbours | Measured once per merge, where a merging car first appears: entry speed, and the target-lane car ahead and behind (gap, speed difference). Drawn **jointly** with their rank correlations; each neighbour is present with exiD's share, and nobody is placed where exiD saw nobody |
+| How many other cars | The lane's **time-weighted** density: round(density × stretch) on each stretch still open |
+| Where they are | No closer to their leader than their own IDM desired gap (s0 + v·T); otherwise uniform |
+| How fast | Their neighbour's speed plus a measured consecutive-car speed difference, kept inside the lane's measured range |
+| Planner reference speed | The target-lane leader's: the grid's speed offsets are measured against it |
+| Courtesy | Lane-0 drivers yield with exiD's net 1.5% |
 
-- **How values are drawn.** Uniformly in probability over exiD p5–p95,
-  linear between the recorded quantiles.
-- **Where the cars are.** The 0.4 km stretch is centred on the ego, so there
-  is traffic behind it as well as ahead. In exiD the merging car had a
-  target-lane follower in 70% of merges.
-- **No braking at t = 0.** No car starts closer to its leader than its own
-  IDM desired gap (s0 + v·T). Positions are otherwise uniform.
+- **Why not chain exiD's consecutive gaps.** exiD records a gap only where a
+  leader is in view, and counts by vehicle rather than by time. Chaining those
+  gaps packed lanes two to three times too densely, so density sets the count
+  instead.
 - **Why not exiD's accepted gaps.** They are the gaps drivers *chose*, so they
   describe the decision, not the traffic. They are what outcomes are compared
   against.
+- **How values are drawn.** A Gaussian copula carries the measured
+  correlations. Each value is read off its quantile function, uniformly in
+  probability over p5–p95. The cost is that the drawn tails are thinner than
+  exiD's (§12).
+- **Where the cars are.** The 0.4 km stretch is centred on the ego, so there
+  is traffic behind it as well as ahead.
+
+**Against held-out exiD** (medians, drawn vs held-out):
+
+| Quantity | Drawn | Held-out exiD |
+|---|---|---|
+| Entry speed | 21.5 m/s | 21.0 m/s |
+| Gap to the car ahead | 83 m | 86 m |
+| Gap to the car behind | 48 m | 38 m |
+| Lane-0 density | 7.5 veh/km | 7.1 veh/km |
+| A car ahead is present | 0.956 | 0.955 |
 
 A scene is redrawn — and the reason counted — when:
 - no candidate into lane 0 passes the envelope from the start (common grid,
   no traffic, so no arm is favoured);
-- a lane's cars do not fit at their desired gaps;
+- a stretch's cars do not fit at their desired gaps;
 - the traffic, run alone, crashes within `t_max`.
 
 Every rule and its tag is in [config/constants.md](config/constants.md) §4a.
@@ -441,9 +459,34 @@ follower (exiD, `accepted_gap.rear_gap_m`). In 120 development episodes
 had ego-made danger; the median deficit was 77–146 m.
 
 So on this scale almost any merge in traffic is the ego's fault, a human's
-included. The measure barely separates the arms. How the safety axis of §9.5
-is scored is therefore an open decision (§12), and is settled before any
-design-split result.
+included, and the measure barely separates the arms. exiD confirms it: real
+drivers are inside the raw safe distance in a large share of moments
+(`config/exid_scenes.yaml`, `rss_human`, training):
+
+| Moment | Share inside the raw safe distance |
+|---|---|
+| cutting in ahead of the target-lane follower | 87% |
+| cutting in behind the leader | 78% |
+| following in the target lane | 70% |
+
+**The verdict the comparison uses** (decided 2026-11-30, before any
+design-split result). RSS stays the scale and real drivers are the yardstick.
+Per moment, "unsafety" is RSS safe distance ÷ actual gap. The ego is **at
+fault** where its unsafety exceeds the **95th percentile of exiD's drivers in
+the same role**:
+
+| Moment | Read where | Human p95 |
+|---|---|---|
+| Cut-in, against the follower | the frame its CoG crosses into lane 0 (the frame exiD marks as the lane change) | 12.86 |
+| Cut-in, against the leader | same frame | 8.32 |
+| Following | any frame its body is inside a through lane behind a car | 6.22 |
+
+- **Collisions.** A collision is the ego's fault unless it ended danger the
+  ego made by cutting in ahead of a car, and that cut-in was within what
+  humans do.
+- **Raw RSS is still reported** in every row (§9.8).
+- **Sanity check.** The training and held-out human thresholds agree:
+  12.86 vs 11.86, 8.32 vs 7.47, 6.22 vs 5.69.
 
 ### 9.3 Splits and freeze
 
@@ -502,7 +545,7 @@ Declared now, before any result from this repository's code.
 ```
 
 **What is plotted.**
-- x axis: merge rate. y axis: ego-at-fault violation rate (§9.2; how it is scored is open, §12).
+- x axis: merge rate. y axis: share of runs with the ego at fault, against real drivers (§9.2).
 - Each arm is one curve through ε = 0.20, 0.10, 0.05, 0.01. A is a single point
   (no margin).
 - D is drawn twice: latency off and latency on. The shift between the two is
@@ -562,7 +605,7 @@ The run is written to `results/runs/<name>/`:
 | File | Content |
 |---|---|
 | `run.json` | commit, whether reportable, exact command, seeds and split, arms, modes, ε, latency (`work` or `zero`), noise, SHA-256 of every config file, Python/NumPy versions, start and finish times |
-| `episodes.jsonl` | one JSON row per episode, in (arm, mode, seed) order: the episode's settings; `scene` (start, lane speeds and densities, cars per lane, redraws); everything in `LoopLog.summary()` (outcome, void, collision with `induced` and `ego_part`, `s_merged`, `t_merged`, fallbacks, tracking errors); `rss` (ego-made dangerous frames, time and events, frames other cars made, deepest deficit in m, whose fault a collision was — §9.2); `planner` (wall p50/p99/max in ms, work units, rejections by traffic) |
+| `episodes.jsonl` | one JSON row per episode, in (arm, mode, seed) order: the episode's settings; `scene` (start, the drawn neighbours' gaps and speed differences, lane densities, cars per lane, speeds held in range, redraws); everything in `LoopLog.summary()` (outcome, void, collision with `induced` and `ego_part`, `s_merged`, `t_merged`, fallbacks, tracking errors); `rss` — raw (ego-made dangerous frames, time and events, frames other cars made, deepest deficit in m, whose fault a collision was) and `calibrated` (the cut-in's unsafety against the follower and the leader, unsafe cut-in, unsafe following frames, frames at fault, collision fault, ego at fault — §9.2); `planner` (wall p50/p99/max in ms, work units, rejections by traffic) |
 | `summary.md` | the same provenance, then outcome counts per arm and mode |
 
 **What is kept.** Per-frame logs are not kept. A metric that needs frames —
@@ -612,7 +655,7 @@ The plant's RK4 step has 6.97× stability margin at its stiffest speed.
 
 ### 11.1 What this repository has
 
-**Built and tested** (299 tests):
+**Built and tested** (306 tests):
 - models, road
 - candidates, envelope, cost, grid search with fallback
 - the traffic check with the A/B/C margins
@@ -621,12 +664,12 @@ The plant's RK4 step has 6.97× stability margin at its stiffest speed.
 - traffic from exiD with yielding, contact and outcomes
 - exiD extraction, prediction error, margin budget
 - the scene generator (§4) and the batch runner with its run files (§9.8)
-- the RSS fault judge, computed inside every episode (§9.2)
+- the RSS fault judge against real drivers, computed inside every episode (§9.2)
+- the scene statistics from exiD (`tools/exid_scene_stats.py`) and their check against held-out recordings (`tools/scene_validation.py`)
 
 **Missing**, in the order needed:
 1. Arm D, its own margin and its latency model
-2. How the safety axis of §9.5 is scored, given that raw RSS saturates
-   (§9.2, §12)
+2. ~~How the safety axis is scored~~ — decided: RSS against real drivers (§9.2)
 3. Statistics and figures
 
 **The base is this repository's `main`.** Development code outside it —
@@ -676,7 +719,7 @@ Questions the development run must answer before any of it is reused:
 | 1 | ~~Scene generator~~ — done (§4, `src/sim/scene.py`) | owner |
 | 2 | ~~Batch runner + run files~~ — done (§9.8, `make batch`) | owner |
 | 3 | Arm D in this repository, plus D's own margin (§6) and a D latency model that counts solver work, with the first compiling call reported separately. Every numeric setting of the PR #1 prototype needs a source or goes (e.g. its D-only `safety_padding 0.15 m`) | owner; contributors write the proposal |
-| 3a | ~~RSS fault judge~~ — done (§9.2). Still open: how the safety axis is scored (§12) | owner |
+| 3a | ~~RSS fault judge, scored against real drivers~~ — done (§9.2) | owner |
 | 4 | Design seeds 0–249 × 2 modes: A/B/C now (`make batch`), D once it lands; diagnostics §9.6 | contributors (committed commands) |
 | 5 | ε sweep × latency off/on → the §9.5 figure | contributors |
 | 6 | Decide, with reasons, whether C's method changes (§12); declare it before the freeze | owner |
@@ -721,9 +764,10 @@ These stay out of every results table until §9.5 is answered.
 | Latency of the traffic check | **Closed (2026-11-30):** the delay now counts it (`traffic_work`, its own measured factor). Idle, planning with traffic takes 10.9 ms median, 16.8 ms p99. The 73 ms median seen in a development batch was the machine's load, not the planner; the old fit left out about 4 ms a plan. |
 | Scene generator must keep the ego-free world crash-free | **Closed:** every scene is run without the ego for `t_max` and redrawn if it crashes (§4). |
 | Sensor noise level for the main comparison | **Closed:** `large`, declared 2026-11-30 (§9.4); the runner's default. |
-| Safety axis: raw RSS saturates | With the ad-rss-lib values almost every merge in traffic is ego-made danger, a human's included (§9.2). Owner to decide before any design-split result. Candidate: keep RSS as the scale, and judge the ego's cut-in against the same RSS quantity measured on every exiD merge — "less safe than 95% of real merges" — with raw RSS still reported. Needs the exiD extraction of §11.3 step 4. |
+| Safety axis: raw RSS saturates | **Closed (2026-11-30):** scored against real drivers — at fault where less safe than 95% of exiD's drivers in the same role (§9.2). Raw RSS still reported. |
+| Drawn tails are thinner than exiD's | Every value is drawn within p5–p95 (the manifest's convention), so the most extreme 10% of each margin never appears. Example: a follower closing at more than ~13 m/s is never drawn, though held-out exiD has 5% above 20 m/s (`results/scene_validation.md`). Those are the hardest scenes for every arm. Owner to decide before the design-split runs: keep p5–p95 and say so, or widen to p1–p99 (exiD has the data; `tools/exid_scene_stats.py` would record p1 and p99). |
 | Non-reactive collisions | A non-reactive follower cannot see the ego, and once the ego has merged the planner leaves it to that car (RSS). A faster follower then nearly always hits it, so the collision count says little about the planner. Report non-reactive safety only through fault. Note: "hit from behind" is **not** automatically "not the ego's fault" — RSS blames a cut-in made inside the follower's safe distance. |
-| No inflow at the upstream end | The cars of a scene are all there at t = 0; none enter later. The window is centred on the ego so this matters only for long runs; state it as a limit. |
+| No inflow at the upstream end | The cars of a scene are all there at t = 0; none enter later. A car closing at exiD's p95 speed difference behind a merging car (18.3 m/s) covers 358 m in `t_max`, against a 200 m half-window, so a late, fast arrival from farther back is missing. Stated as a limit (`results/scene_validation.md`). |
 | Interaction regimes (cooperative / uncooperative / dense / sparse) | Boundaries must come from exiD quantiles, or the split is dropped. No hand-made situations. |
 | `a_max` / `a_min` | Bounded only through the friction circle; decide whether to add a check. |
 | μ = 0.8 | Report the μ = 0.9 column too. |

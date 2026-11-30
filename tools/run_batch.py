@@ -41,7 +41,8 @@ from src.traffic.fleet import MODES  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 CONFIG_FILES = ("config/exid_merge.yaml", "config/idm_params.yaml", "config/margins.yaml",
-                "config/prediction_error.yaml", "config/rss.yaml", "config/frozen_v1.yaml",
+                "config/prediction_error.yaml", "config/rss.yaml", "config/exid_scenes.yaml",
+                "config/frozen_v1.yaml",
                 "scenarios/manifest.yaml")
 
 
@@ -88,12 +89,14 @@ def summary_md(name: str, prov: dict, rows: list[dict]) -> str:
               "- config: " + ", ".join(f"`{f}` {h[:12]}" for f, h in prov["config_sha256"].items()),
               f"- started {prov['started']}, finished {prov['finished']}", "",
               "Outcomes per arm and traffic mode (DESIGN.md section 9.1). `induced`: traffic-"
-              "traffic crashes in reactive runs. `collision, ego at fault`: the collisions RSS "
-              "puts on the ego (eval/rss.py). `RSS ego at fault`: runs with at least one "
-              "dangerous frame the ego made, and the median of such frames per run.",
+              "traffic crashes in reactive runs. Fault (eval/rss.py, DESIGN.md section 9.2): "
+              "`ego at fault` = runs where the ego was less safe than 95% of exiD's drivers "
+              "in the same role (unsafe cut-in, unsafe following, or a collision that is its "
+              "fault); `collision, ego at fault` on the same yardstick; `raw RSS` = runs with "
+              "any danger the ego made on raw RSS, which flags most human merges too.",
               "",
-              "| arm | mode | n | " + " | ".join(OUTCOMES) + " | induced | collision, ego at "
-              "fault | RSS ego at fault, runs | RSS ego frames, median | void "
+              "| arm | mode | n | " + " | ".join(OUTCOMES) + " | induced | ego at fault "
+              "| collision, ego at fault | raw RSS, runs | void "
               "| planner fallbacks, median | planner wall p99, median [ms] |",
               "|---|---|---|" + "---|" * (len(OUTCOMES) + 7)]
     for arm in prov["arms"]:
@@ -101,14 +104,14 @@ def summary_md(name: str, prov: dict, rows: list[dict]) -> str:
             sel = [r for r in rows if r["arm"] == arm and r["mode"] == mode]
             n = Counter(r["outcome"] for r in sel)
             induced = sum(bool(r["collision"] and r["collision"]["induced"]) for r in sel)
-            at_fault = sum(r["rss"]["collision_fault"] == "ego" for r in sel)
-            rss_runs = sum(r["rss"]["ego_frames"] > 0 for r in sel)
-            rss_frames = np.median([r["rss"]["ego_frames"] for r in sel])
+            at_fault = sum(r["rss"]["calibrated"]["ego_at_fault"] for r in sel)
+            hit = sum(r["rss"]["calibrated"]["collision_fault"] == "ego" for r in sel)
+            raw = sum(r["rss"]["ego_frames"] > 0 for r in sel)
             fb = np.median([r["planner_fallbacks"] for r in sel])
             p99 = np.median([r["planner"]["wall_ms_p99"] for r in sel])
             lines.append(f"| {arm} | {mode} | {len(sel)} | "
                          + " | ".join(str(n[o]) for o in OUTCOMES)
-                         + f" | {induced} | {at_fault} | {rss_runs} | {rss_frames:.0f} "
+                         + f" | {induced} | {at_fault} | {hit} | {raw} "
                          f"| {sum(r['void'] for r in sel)} | {fb:.0f} | {p99:.1f} |")
     redraws = Counter()
     for r in rows:

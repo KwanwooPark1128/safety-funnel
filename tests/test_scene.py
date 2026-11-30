@@ -1,10 +1,11 @@
-"""The scene generator: one seed, one scene, drawn from exiD and nothing else.
+"""The scene generator: one seed, one scene, drawn from what exiD measured.
 
 What has to hold for the comparison to mean anything: the same seed gives the
-same world to every arm and both traffic modes; every drawn value lies in the
-exiD range the manifest declares; no car opens the scene braking for a leader
-it was placed too close to; the ego can merge at all; and the traffic does not
-crash on its own (sim/scene.py).
+same world to every arm and both traffic modes; the ego's neighbours are the
+measured ones, drawn jointly with their measured correlations; nothing is
+placed where exiD saw nobody; no car the generator places opens the scene
+braking for a leader it was put too close to; the ego can merge at all; and
+the traffic does not crash on its own (sim/scene.py).
 """
 from __future__ import annotations
 
@@ -13,18 +14,23 @@ from pathlib import Path
 import numpy as np
 import pytest
 import yaml
+from scipy.stats import spearmanr
 
 import src.sim.scene as scene_mod
+from src.model.frames import body_extents
+from src.model.params import REFERENCE_CAR
 from src.road import MergeRoad
 from src.sim.loop import LoopConfig, Start
-from src.sim.scene import (QUANTILES, Distributions, crashes_alone, draw, drivable_merge,
-                           generate)
+from src.sim.scene import (Distributions, copula, crashes_alone, draw, drivable_merge,
+                           generate, quantile)
 from src.traffic.fleet import Car
 from src.traffic.idm import IDMParams
 
 ROAD = MergeRoad()
-SEEDS = range(20)
+SEEDS = range(30)
 EXID = Distributions.from_exid()
+FORE, AFT, _ = body_extents(REFERENCE_CAR)
+REPO = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture(scope="module")
@@ -50,57 +56,98 @@ class _FixedU:
         self.u = u
 
     def uniform(self, lo, hi):
-        assert (lo, hi) == (QUANTILES[0], QUANTILES[-1])
+        assert (lo, hi) == (0.0, 1.0)
         return self.u
 
 
-def test_a_draw_reads_the_quantile_function():
-    q = EXID.entry_speed
-    assert draw(q, _FixedU(0.05)) == pytest.approx(q[0])
-    assert draw(q, _FixedU(0.50)) == pytest.approx(q[2])
-    assert draw(q, _FixedU(0.95)) == pytest.approx(q[4])
-    assert draw(q, _FixedU(0.15)) == pytest.approx(0.5 * (q[0] + q[1]))
+def test_a_draw_reads_the_quantile_function_over_p5_to_p95():
+    q = EXID.entry["v_entry"]
+    assert draw(q, _FixedU(0.0)) == pytest.approx(q[0])          # p5
+    assert draw(q, _FixedU(0.5)) == pytest.approx(q[3])          # p50
+    assert draw(q, _FixedU(1.0)) == pytest.approx(q[-1])         # p95
+    # Halfway between p5 and p10 in probability is halfway between them in value.
+    assert float(quantile(q, 0.025 / 0.9)) == pytest.approx(0.5 * (q[0] + q[1]))
+
+
+def test_the_copula_carries_the_measured_rank_correlations():
+    rng = np.random.default_rng(0)
+    u = np.array([copula(EXID.entry_rho, rng) for _ in range(4000)])
+    got = spearmanr(u).statistic
+    np.testing.assert_allclose(got, EXID.entry_rho, atol=0.05)
 
 
 def test_the_manifest_ranges_are_the_exid_quantiles_it_cites():
-    with open(Path(__file__).resolve().parents[1] / "scenarios" / "manifest.yaml") as fh:
+    with open(REPO / "scenarios" / "manifest.yaml") as fh:
         r = yaml.safe_load(fh)["randomise"]
-    for key, q in (("ego_initial_speed", EXID.entry_speed),
-                   ("lane_remaining_at_start", EXID.lane_left),
-                   ("mainline_speed", EXID.target_lane_speed)):
-        assert r[key]["min"] == pytest.approx(q[0], abs=0.6), key
-        assert r[key]["max"] == pytest.approx(q[-1], abs=0.6), key
+    with open(REPO / "config" / "exid_merge.yaml") as fh:
+        x = yaml.safe_load(fh)
+    for key, q in (("ego_initial_speed", x["merges"]["entry_speed_mps"]),
+                   ("lane_remaining_at_start", x["acceleration_lanes"]["length_m_ending"]),
+                   ("mainline_speed", x["accepted_gap"]["target_lane_speed_mps"])):
+        assert r[key]["min"] == pytest.approx(q["p5"], abs=0.6), key
+        assert r[key]["max"] == pytest.approx(q["p95"], abs=0.6), key
 
 
-def test_every_drawn_value_lies_in_its_exid_range(scenes):
-    span = ROAD.curve.length
+def test_the_ego_and_its_neighbours_are_the_drawn_measured_ones(scenes):
+    e = EXID.entry
     for sc in scenes:
-        assert EXID.entry_speed[0] <= sc.start.v0 <= EXID.entry_speed[-1]
+        assert e["v_entry"][0] <= sc.start.v0 <= e["v_entry"][-1]
         assert EXID.lane_left[0] <= sc.lane_left <= EXID.lane_left[-1]
         assert sc.start.s0 == pytest.approx(ROAD.drop_at - sc.lane_left)
         assert sc.start.d0 == ROAD.dropping.d_center
-        assert EXID.target_lane_speed[0] <= sc.lane_speed[0] <= EXID.target_lane_speed[-1]
-        for v in sc.lane_speed[1:]:
-            assert EXID.mainline_speed[0] <= v <= EXID.mainline_speed[-1]
-        for i, rho in enumerate(sc.lane_density):
-            assert EXID.density[0] <= rho <= EXID.density[-1]
-            assert sum(c.lane == i for c in sc.cars) == round(rho * span / 1000.0)
+        lane0 = [c for c in sc.cars if c.lane == 0]
+        ahead = [c for c in lane0 if c.s > sc.start.s0]
+        behind = [c for c in lane0 if c.s < sc.start.s0]
+        if sc.entry["lead_gap"] is None:
+            assert not ahead                      # exiD saw nobody there: nobody is placed
+        else:
+            lead = min(ahead, key=lambda c: c.s)
+            assert e["lead_gap"][0] <= sc.entry["lead_gap"] <= e["lead_gap"][-1]
+            assert lead.rear - (sc.start.s0 + FORE) == pytest.approx(sc.entry["lead_gap"])
+            assert lead.v == pytest.approx(sc.start.v0 + sc.entry["lead_dv"])
+        if sc.entry["rear_gap"] is None:
+            assert not behind
+        else:
+            rear = max(behind, key=lambda c: c.s)
+            assert (sc.start.s0 - AFT) - rear.front == pytest.approx(sc.entry["rear_gap"])
+            assert rear.v == pytest.approx(sc.start.v0 + sc.entry["rear_dv"])
 
 
-def test_the_reference_speed_is_the_target_lanes(scenes):
-    """The grid's speed offsets are measured against the target lane's speed
-    (planner/candidates.py), so the reference has to be that speed."""
+def test_the_reference_speed_is_the_target_lane_leaders(scenes):
+    """The grid's speed offsets are measured against the target-lane leader
+    (planner/candidates.py); without one, the follower; with neither, the ego."""
     for sc in scenes:
-        assert sc.start.v_ref == sc.lane_speed[0]
+        if sc.entry["lead_dv"] is not None:
+            expected = sc.start.v0 + sc.entry["lead_dv"]
+        elif sc.entry["rear_dv"] is not None:
+            expected = sc.start.v0 + sc.entry["rear_dv"]
+        else:
+            expected = sc.start.v0
+        assert sc.start.v_ref == pytest.approx(expected)
 
 
-def test_no_car_starts_inside_its_desired_gap(scenes):
-    """Closer than s0 + v*T, IDM would brake at t = 0: a transient no road shows."""
+def test_densities_and_speeds_lie_in_their_exid_ranges(scenes):
+    for sc in scenes:
+        for i, rho in enumerate(sc.lane_density):
+            stats = EXID.target if i == 0 else EXID.other
+            assert stats.density[0] <= rho <= stats.density[-1]
+        neighbours = {sc.start.v0 + x for x in (sc.entry["lead_dv"], sc.entry["rear_dv"])
+                      if x is not None}
+        for c in sc.cars:
+            stats = EXID.target if c.lane == 0 else EXID.other
+            if not any(np.isclose(c.v, v) for v in neighbours if c.lane == 0):
+                assert stats.speed[0] - 1e-9 <= c.v <= stats.speed[-1] + 1e-9
+
+
+def test_no_placed_car_starts_inside_its_desired_gap(scenes):
+    """Closer than s0 + v*T, IDM would brake at t = 0: a transient no road shows.
+    The measured neighbours are the exception: the ego is between them."""
     for sc in scenes:
         for lane in range(len(ROAD.through)):
             cars = sorted((c for c in sc.cars if c.lane == lane), key=lambda c: -c.s)
             for leader, follower in zip(cars, cars[1:]):
-                assert follower.v == leader.v == sc.lane_speed[lane]
+                if lane == 0 and leader.s > sc.start.s0 > follower.s:
+                    continue
                 desired = follower.driver.s0 + follower.v * follower.driver.T
                 assert leader.rear - follower.front >= desired - 1e-9
 
@@ -147,6 +194,5 @@ def test_a_rejected_draw_is_counted_and_redrawn(monkeypatch):
 
     monkeypatch.setattr(scene_mod, "drivable_merge", first_infeasible)
     sc = generate(11, ROAD)
-    assert sc.redraws == {"infeasible": 1, "no_room": 0, "crashes": 0}
+    assert sc.redraws["infeasible"] == 1 and sc.redraws["crashes"] == 0
     assert sc.start == calls[1] != calls[0]
-    assert np.isfinite(sc.start.v0)

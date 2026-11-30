@@ -86,19 +86,24 @@ sweep in `DESIGN.md` section 5.2.
 
 ### 4a. The scene generator — `src/sim/scene.py`
 
-No new numbers: each rule below turns the exiD summaries above into one scene.
+No new numbers: each rule below turns exiD summaries into one scene. The scene
+statistics are in `config/exid_scenes.yaml` (`tools/exid_scene_stats.py`,
+TRAINING recordings; the held-out ones check the result,
+`results/scene_validation.md`).
 
 | Rule | Value | Tag | Provenance |
 |---|---|---|---|
-| drawing from a quantile summary | uniform in probability over p5–p95, linear between p5/p25/p50/p75/p95 | **CHOSEN** (method) | The manifest's ranges are exactly p5–p95; between the recorded quantiles linear is the least assumption, outside them there is nothing to interpolate |
-| cars per lane | round(density × 0.4 km), density drawn per lane | DERIVED | Road length × exiD per-lane density; 1–4 per lane |
-| where the cars are | the 0.4 km stretch centred on the ego | **CHOSEN** | On the road's own [0, 400 m] the ego (10–190 m in) would have almost nobody behind it; in exiD the merging car had a target-lane follower in 70% of merges (`accepted_gap.no_follower` 0.297) |
-| speed in a lane | one per lane, lane 0 from `target_lane_speed_mps`, lanes 1–2 from `mainline.speed_mps` | **CHOSEN** | exiD summarises speeds per vehicle, not per lane; one speed per lane avoids closing speeds the summary cannot supply. Each car's own driver (v0, T, a, b) then makes the lane uneven |
-| closest start behind a leader | the follower's IDM desired gap at its speed, s0 + v·T | DERIVED | From the car's own driver: closer, IDM brakes at t = 0, a transient no real road shows (same reason as the v0 rule in §5b) |
+| drawing from a quantile summary | uniform in probability over p5–p95, linear between p5/p10/p25/p50/p75/p90/p95 | **CHOSEN** (method) | The manifest's ranges are p5–p95; between recorded quantiles linear is the least assumption, outside them there is nothing to interpolate. Cost: the drawn tails are thinner than exiD's (`results/scene_validation.md`) |
+| the ego's neighbours | entry speed, and the target-lane car ahead and behind (gap, speed difference), jointly | **MEASURED** | exiD at the moment a merging car first appears (`leftLeadId` / `leftRearId`), 4,355 training merges; Spearman correlations carried by a Gaussian copula (Pearson 2·sin(π·ρ/6)); present with exiD's share (ahead 0.968, behind 0.633), and nobody placed where exiD saw nobody |
+| how many other cars | round(density × stretch) per open stretch | DERIVED from a measurement | exiD's time-weighted density per lane class (target lane / other lanes). Chaining exiD's consecutive gaps instead packed lanes 2–3× too densely: those gaps exist only where a leader is in view, weighted by vehicles |
+| where they are | no closer to the leader than the car's own IDM desired gap s0 + v·T, otherwise uniform | DERIVED | From the car's own driver: closer, IDM brakes at t = 0, a transient no real road shows (same reason as the v0 rule in §5b) |
+| their speeds | the neighbour's plus a measured consecutive-vehicle speed difference, held inside the lane class's p5–p95 | **MEASURED** | exiD follower − leader speed; its Spearman with the gap is ~0 (−0.02 / 0.00), so the in-view bias of the gaps does not reach it. Held inside the range in 4.2% of cars |
+| where the stretch is | the 0.4 km, centred on the ego | **CHOSEN** | The road's length; on [0, 400 m] the ego (10–190 m in) would have almost nobody behind it. Limit: a car closing at the p95 speed difference covers 358 m in `t_max` |
 | traffic car size | 4.5 × 1.8 m, the reference car | **CHOSEN**, a stated limitation | exiD vehicle sizes are not in the summary; no trucks |
-| planner reference speed | lane 0's speed | DERIVED | The grid's speed offsets are exiD's (ego − target-lane leader) speeds (§3), so they are measured from the target lane's speed |
-| scene rejected when | no drivable lane change into lane 0 (common grid + envelope, no traffic); a lane's cars do not fit; the traffic alone crashes within `t_max` | **DECIDED** 2026-11-30 | `scenarios/manifest.yaml`, `feasibility_coupling`. Arm-independent; every rejection is counted with the scene |
+| planner reference speed | the target-lane leader's; else the follower's; else the ego's | DERIVED | The grid's speed offsets are exiD's (ego − target-lane leader) speeds (§3) |
+| scene rejected when | no drivable lane change into lane 0 (common grid + envelope, no traffic); a stretch's cars do not fit; the traffic alone crashes within `t_max` | **DECIDED** 2026-11-30 | `scenarios/manifest.yaml`, `feasibility_coupling`. Arm-independent; every rejection is counted with the scene |
 | `MAX_DRAWS` | 1000 | guard | Not a model value: raises instead of looping if a bug makes every draw invalid |
+| fault yardstick | the ego is at fault where its RSS safe-distance-over-gap exceeds the 95th percentile of exiD's drivers in the same role | **DECIDED** 2026-11-30, values **MEASURED** | `src/eval/rss.py`, `config/exid_scenes.yaml` `rss_human` (training): cut-in ahead of a follower 12.86, behind a leader 8.32, following 6.22. Raw RSS (ad-rss-lib values) puts real drivers inside the safe distance at 87% / 78% / 70% of the same moments |
 
 ## 5. Rates and splits
 
