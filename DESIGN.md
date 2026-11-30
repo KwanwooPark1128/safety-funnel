@@ -375,7 +375,7 @@ predict (10 Hz) -> plan (10 Hz) -> LATENCY -> track (50 Hz) -> plant (200 Hz)
 | plant | Dynamic bicycle, RK4 at 200 Hz, tanh tyre saturation with combined slip. Steering through a 0.2 s first-order lag (Costley et al. 2017) with the rack's slew limit. Cornering stiffness `Cf = 40,000`, `Cr = 50,000` N/rad per tyre, recovered from the lecture tables (§10). |
 | sensor | Pose noise at none / half / Reid et al. 2019 freeway requirement (σ = 0.102 m lateral, 0.245 m longitudinal, 0.26° heading) |
 | tracker | Stanley about the front axle with curvature feed-forward, `k = 1.0`; PI on speed with acceleration fed forward |
-| latency | `3.786 ms + work × 0.382 µs + traffic-check work × 0.056 µs`, rounded up to 5 ms ticks, counted from the observation. Measured idle on the reference machine with and without traffic (2026-11-30). Calibrated for A–C only; D needs its own (§11) |
+| latency | `3.786 ms + work × 0.382 µs + traffic-check work × 0.056 µs`, rounded up to 5 ms ticks, counted from the observation. "Latency off" (`zero`) takes a plan up at the next 5 ms tick. Measured idle on the reference machine with and without traffic (2026-11-30). Calibrated for A–C only; D needs its own (§11) |
 
 **The plant is one rung above every planning model,** D included. A baseline
 whose planning model equals the plant is sitting an exam it wrote itself. The
@@ -655,7 +655,7 @@ The run is written to `results/runs/<name>/`:
 
 | File | Content |
 |---|---|
-| `run.json` | commit, whether reportable, exact command, seeds and split, arms, modes, ε, latency (`work` or `zero`), noise, SHA-256 of every config file, Python/NumPy versions, start and finish times |
+| `run.json` | commit, whether reportable, exact command, seeds and split, arms, modes, ε, latency (`work` or `zero`), noise, SHA-256 of every config file, Python/NumPy/CasADi versions, start and finish times |
 | `episodes.jsonl` | one JSON row per episode, in (arm, mode, seed) order: the episode's settings; `scene` (start, the drawn neighbours' gaps and speed differences, lane densities, cars per lane, speeds held in range, redraws); everything in `LoopLog.summary()` (outcome, void, collision with `induced` and `ego_part`, `s_merged`, `t_merged`, fallbacks, tracking errors); `rss` — raw (ego-made dangerous frames, time and events, frames other cars made, deepest deficit in m, whose fault a collision was) and `calibrated` (the cut-in's unsafety against the follower and the leader, unsafe cut-in, unsafe following frames, frames at fault, collision fault, ego at fault — §9.2); `planner` (wall p50/p99/max in ms, work units, rejections by traffic; for arm D also the solves IPOPT did not finish and the seconds spent building solvers, kept out of the wall time) |
 | `summary.md` | the same provenance, then outcome counts per arm and mode |
 

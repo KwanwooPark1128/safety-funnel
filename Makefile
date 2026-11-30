@@ -20,7 +20,7 @@ export PYTHONDONTWRITEBYTECODE := 1
         horizon margin prediction batch scenes scene-check
 
 help:
-	@echo "make venv      - create the virtualenv and install dependencies"
+	@echo "make venv      - create the virtualenv with the pinned dependencies (requirements.lock)"
 	@echo "make test      - run the unit test suite"
 	@echo "make gate      - the week 1-2 lecture gate, plus every test since"
 	@echo "make probe     - envelope diagnostic: which check rejects, and where"
@@ -40,9 +40,16 @@ help:
 $(VENV)/bin/python:
 	python3 -m venv $(VENV)
 	$(PIP) install -q --upgrade pip
-	$(PIP) install -q casadi numpy scipy osqp pytest pyyaml
 
-venv: $(VENV)/bin/python
+# Exactly the pinned versions, as the Dockerfile installs them. Unpinned, two
+# machines got NumPy 2.5.3 and 2.5.4 for the same commit; for arm D a different
+# CasADi / IPOPT would change iteration counts, and with them the delay applied.
+# An existing venv is brought back to the lock whenever the lock changes.
+$(VENV)/.lock-installed: requirements.lock | $(VENV)/bin/python
+	$(PIP) install -q -r requirements.lock
+	touch $@
+
+venv: $(VENV)/.lock-installed
 	@$(PY) -c "import casadi, numpy, scipy, osqp; \
 print('casadi', casadi.__version__, '| numpy', numpy.__version__, \
 '| scipy', scipy.__version__, '| osqp', osqp.__version__)"

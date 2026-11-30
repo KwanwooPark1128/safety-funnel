@@ -66,7 +66,10 @@ ARM_D_SECONDS_PER_CAR_ITERATION: float | None = None
 
 @dataclass(frozen=True)
 class LatencyModel:
-    """mode 'work' (the default, deterministic) or 'zero' (idealised reference)."""
+    """mode 'work' (the default, deterministic) or 'zero' (idealised reference).
+
+    'zero' is zero ticks: the plan is taken up at the next plant tick, 5 ms
+    after its observation (sim/loop.py releases at the top of a tick)."""
 
     mode: str = "work"
     seconds_per_unit: float = SECONDS_PER_WORK_UNIT

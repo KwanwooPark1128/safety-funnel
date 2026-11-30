@@ -29,6 +29,7 @@ from datetime import datetime, timezone
 from multiprocessing import Pool
 from pathlib import Path
 
+import casadi
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -71,7 +72,9 @@ def provenance(args: argparse.Namespace, argv: list[str], seeds: list[int], spli
         "latency": args.latency, "noise": args.noise,
         "config_sha256": {f: hashlib.sha256((REPO / f).read_bytes()).hexdigest()
                           for f in CONFIG_FILES},
+        # Arm D's iteration counts, and so its delay, depend on the CasADi / IPOPT build.
         "python": platform.python_version(), "numpy": np.__version__,
+        "casadi": casadi.__version__,
         "platform": platform.platform(), "jobs": args.jobs,
         "started": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
