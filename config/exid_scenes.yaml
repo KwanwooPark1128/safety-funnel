@@ -2,7 +2,7 @@
 # Summary statistics only (dataset licence: no redistribution of tracks).
 generated_by: tools/exid_scene_stats.py
 generated_on: '2026-11-30'
-code_commit: 477dae6-dirty
+code_commit: 34ac97a
 source:
   dataset: exiD
   release: v2.1
