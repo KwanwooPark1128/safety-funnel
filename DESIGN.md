@@ -130,6 +130,36 @@ Curvature stays an opt-in parameter (R ≥ 400 m).
 | Lane remaining at start | 71–250 m |
 | Mainline density | 2.2–10.7 veh/km/lane |
 
+**One seed, one scene** (`src/sim/scene.py`). The same seed gives the same
+scene to every arm and both traffic modes.
+
+| What | How it is drawn |
+|---|---|
+| Ego | entry speed, and length of lane left (an exiD acceleration lane that ends) |
+| Planner reference speed | lane 0's speed — the grid's speed offsets are measured against it |
+| Per through lane | one density and one speed: lane 0 from target-lane speeds, lanes 1–2 from the whole mainline |
+| Cars per lane | round(density × 0.4 km), each with its own exiD driver |
+| Courtesy | lane-0 drivers yield with exiD's net 1.5% |
+
+- **How values are drawn.** Uniformly in probability over exiD p5–p95,
+  linear between the recorded quantiles.
+- **Where the cars are.** The 0.4 km stretch is centred on the ego, so there
+  is traffic behind it as well as ahead. In exiD the merging car had a
+  target-lane follower in 70% of merges.
+- **No braking at t = 0.** No car starts closer to its leader than its own
+  IDM desired gap (s0 + v·T). Positions are otherwise uniform.
+- **Why not exiD's accepted gaps.** They are the gaps drivers *chose*, so they
+  describe the decision, not the traffic. They are what outcomes are compared
+  against.
+
+A scene is redrawn — and the reason counted — when:
+- no candidate into lane 0 passes the envelope from the start (common grid,
+  no traffic, so no arm is favoured);
+- a lane's cars do not fit at their desired gaps;
+- the traffic, run alone, crashes within `t_max`.
+
+Every rule and its tag is in [config/constants.md](config/constants.md) §4a.
+
 ---
 
 ## 5. The cheap planner
@@ -474,6 +504,32 @@ Exploratory, labelled as such.
 - Primary judgements: the three declared pairs A–B, B–C, C–D, with Holm
   correction. Everything else is exploratory.
 
+### 9.8 Run files — what the analysis reads
+
+One command makes one run (`make batch`, `tools/run_batch.py`). The seeds are
+checked against the manifest:
+- design seeds always run;
+- held-out seeds run only once `config/frozen_v1.yaml` is frozen;
+- the margin hold-out never runs closed-loop.
+
+A tree with uncommitted changes refuses to run. With `--allow-dirty` it runs
+anyway and every file is stamped NOT REPORTABLE.
+
+The run is written to `results/runs/<name>/`:
+
+| File | Content |
+|---|---|
+| `run.json` | commit, whether reportable, exact command, seeds and split, arms, modes, ε, latency (`work` or `zero`), noise, SHA-256 of every config file, Python/NumPy versions, start and finish times |
+| `episodes.jsonl` | one JSON row per episode, in (arm, mode, seed) order: the episode's settings; `scene` (start, lane speeds and densities, cars per lane, redraws); everything in `LoopLog.summary()` (outcome, void, collision with `induced` and `ego_part`, `s_merged`, `t_merged`, fallbacks, tracking errors); `planner` (wall p50/p99/max in ms, work units, rejections by traffic) |
+| `summary.md` | the same provenance, then outcome counts per arm and mode |
+
+**What is kept.** Per-frame logs are not kept. A metric that needs frames —
+the RSS violation frames of §9.2, for instance — has to be computed inside the
+episode and added to its row.
+
+**Pairing.** The scene and the sensor-noise stream both come from the seed, so
+rows pair by `seed` across arms and modes.
+
 ---
 
 ## 10. Measurements that corrected the design
@@ -510,7 +566,7 @@ The plant's RK4 step has 6.97× stability margin at its stiffest speed.
 
 ### 11.1 What this repository has
 
-**Built and tested** (269 tests):
+**Built and tested** (286 tests):
 - models, road
 - candidates, envelope, cost, grid search with fallback
 - the traffic check with the A/B/C margins
@@ -518,12 +574,13 @@ The plant's RK4 step has 6.97× stability margin at its stiffest speed.
 - plant, sensor, latency, closed loop with stitching
 - traffic from exiD with yielding, contact and outcomes
 - exiD extraction, prediction error, margin budget
+- the scene generator (§4) and the batch runner with its run files (§9.8)
 
 **Missing**, in the order needed:
-1. Scene generator: seed → initial ego state + traffic, by the manifest's rules
-2. Batch runner + run log
-3. Arm D
-4. Statistics and figures
+1. Arm D, its own margin and its latency model
+2. The RSS violation metric (§9.2), computed inside the episode — the y axis
+   of §9.5
+3. Statistics and figures
 
 **The base is this repository's `main`.** Development code outside it —
 personal repositories, and PR #1, which is on hold — is reference only.
@@ -569,10 +626,11 @@ Questions the development run must answer before any of it is reused:
 
 | # | Task | Who |
 |---|---|---|
-| 1 | Scene generator (§11.1) | owner (core code) |
-| 2 | Batch runner + run log. Every result file starts with commit, command, seeds and config | owner (core code) |
+| 1 | ~~Scene generator~~ — done (§4, `src/sim/scene.py`) | owner |
+| 2 | ~~Batch runner + run files~~ — done (§9.8, `make batch`) | owner |
 | 3 | Arm D in this repository, plus D's own margin (§6) and a D latency model that counts solver work, with the first compiling call reported separately. Every numeric setting of the PR #1 prototype needs a source or goes (e.g. its D-only `safety_padding 0.15 m`) | owner; contributors write the proposal |
-| 4 | Design seeds 0–249 × 2 modes × 4 arms; diagnostics §9.6 | contributors (committed commands) |
+| 3a | The RSS violation metric inside the episode, with sourced RSS parameters | owner; contributors find the sources |
+| 4 | Design seeds 0–249 × 2 modes: A/B/C now (`make batch`), D once it lands; diagnostics §9.6 | contributors (committed commands) |
 | 5 | ε sweep × latency off/on → the §9.5 figure | contributors |
 | 6 | Decide, with reasons, whether C's method changes (§12); declare it before the freeze | owner |
 | 7 | Freeze tag → held-out once → S1–S8 | owner |
@@ -614,7 +672,9 @@ These stay out of every results table until §9.5 is answered.
 | Margin outside the speeds it was fitted on (fallback braking) | Declare a policy before the freeze. |
 | D's latency model and D's margin | Not built (§11.3). |
 | Latency of the traffic check | Calibrated without traffic. With 7–15 cars planning took 22–27 ms median against about 15 ms without. Counted separately as `traffic_work`; calibrate before latency is relied on. |
-| Scene generator must keep the ego-free world crash-free | Required: a reactive traffic crash is "induced" only if the same scene without the ego does not crash. |
+| Scene generator must keep the ego-free world crash-free | **Closed:** every scene is run without the ego for `t_max` and redrawn if it crashes (§4). |
+| Sensor noise level for the main comparison | The runner takes none / small / large; the level the S1–S8 runs use is not declared yet. Declare it before the design-split runs that feed §9.5. |
+| No inflow at the upstream end | The cars of a scene are all there at t = 0; none enter later. The window is centred on the ego so this matters only for long runs; state it as a limit. |
 | Interaction regimes (cooperative / uncooperative / dense / sparse) | Boundaries must come from exiD quantiles, or the split is dropped. No hand-made situations. |
 | `a_max` / `a_min` | Bounded only through the friction circle; decide whether to add a check. |
 | μ = 0.8 | Report the μ = 0.9 column too. |

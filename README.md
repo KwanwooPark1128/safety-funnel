@@ -36,6 +36,7 @@ make help     # every command
 | `make margin` | the arms' margins → `config/margins.yaml`, `results/margin_budget.md` |
 | `make horizon` | what a 4–8 s horizon costs → `results/horizon_sweep.md` |
 | `make sweep` | which envelope check rejects, over every scenario state |
+| `make batch ARGS="--name N --seeds 0-249"` | closed-loop episodes on exiD-drawn scenes → `results/runs/N/` (DESIGN.md section 9.8) |
 | `make latency` | re-measure the planner's delay model (idle machine) |
 | `make exid EXID_ROOT=...` | regenerate the exiD summaries in `config/` |
 | `make prediction EXID_ROOT=...` | prediction error of mainline cars |
@@ -55,7 +56,7 @@ src/model/       point mass, kinematic and dynamic bicycle (one CasADi graph eac
 src/road/        the lane-drop carriageway
 src/planner/     candidates, envelope, cost, grid search + fallback, traffic check
 src/tracker/     Stanley + PI
-src/sim/         plant (200 Hz), sensor noise, latency, closed loop, contact
+src/sim/         plant (200 Hz), sensor noise, latency, closed loop, contact; scene generator, batch episodes
 src/traffic/     IDM fitted to exiD, yielding, driver population
 src/funnel/      tracking-error measurement and the arms' margins
 src/eval/        evaluation (to be built, DESIGN.md section 11)

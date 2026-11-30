@@ -84,6 +84,22 @@ and 8 m/s was the only place the steering-rate check ever rejected anything
 (14.7% of all rejections). Over the measured range it rejects none — see the
 sweep in `DESIGN.md` section 5.2.
 
+### 4a. The scene generator — `src/sim/scene.py`
+
+No new numbers: each rule below turns the exiD summaries above into one scene.
+
+| Rule | Value | Tag | Provenance |
+|---|---|---|---|
+| drawing from a quantile summary | uniform in probability over p5–p95, linear between p5/p25/p50/p75/p95 | **CHOSEN** (method) | The manifest's ranges are exactly p5–p95; between the recorded quantiles linear is the least assumption, outside them there is nothing to interpolate |
+| cars per lane | round(density × 0.4 km), density drawn per lane | DERIVED | Road length × exiD per-lane density; 1–4 per lane |
+| where the cars are | the 0.4 km stretch centred on the ego | **CHOSEN** | On the road's own [0, 400 m] the ego (10–190 m in) would have almost nobody behind it; in exiD the merging car had a target-lane follower in 70% of merges (`accepted_gap.no_follower` 0.297) |
+| speed in a lane | one per lane, lane 0 from `target_lane_speed_mps`, lanes 1–2 from `mainline.speed_mps` | **CHOSEN** | exiD summarises speeds per vehicle, not per lane; one speed per lane avoids closing speeds the summary cannot supply. Each car's own driver (v0, T, a, b) then makes the lane uneven |
+| closest start behind a leader | the follower's IDM desired gap at its speed, s0 + v·T | DERIVED | From the car's own driver: closer, IDM brakes at t = 0, a transient no real road shows (same reason as the v0 rule in §5b) |
+| traffic car size | 4.5 × 1.8 m, the reference car | **CHOSEN**, a stated limitation | exiD vehicle sizes are not in the summary; no trucks |
+| planner reference speed | lane 0's speed | DERIVED | The grid's speed offsets are exiD's (ego − target-lane leader) speeds (§3), so they are measured from the target lane's speed |
+| scene rejected when | no drivable lane change into lane 0 (common grid + envelope, no traffic); a lane's cars do not fit; the traffic alone crashes within `t_max` | **DECIDED** 2026-11-30 | `scenarios/manifest.yaml`, `feasibility_coupling`. Arm-independent; every rejection is counted with the scene |
+| `MAX_DRAWS` | 1000 | guard | Not a model value: raises instead of looping if a bug makes every draw invalid |
+
 ## 5. Rates and splits
 
 | Constant | Value | Tag | Provenance |

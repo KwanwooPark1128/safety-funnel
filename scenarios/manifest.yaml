@@ -5,8 +5,8 @@
 # blur. Changing a seed range or a mode after held-out has been run means saying
 # so in the report and regenerating seeds.
 #
-# Generator not implemented yet -- week 5. The definitions are frozen now because
-# Q4 has to be fixed before results.
+# The generator is src/sim/scene.py (2026-11-30). These definitions were fixed
+# before it existed, because Q4 had to be settled before any result.
 
 version: 2
 
@@ -126,14 +126,33 @@ randomise:
   # The whole mainline is faster (p5-p95 16.7-37.7 m/s): outer lanes run
   # quicker, which matters once lanes 1 and 2 are populated.
   mainline_speed: {min: 20.1, max: 30.6, median: 24.2, units: m/s}
-  # lane_density_veh_per_km x 3 lanes x 0.4 km of road: 2.6-12.8. Was 4-8.
-  mainline_count: {min: 3, max: 13}
+  # round(lane_density_veh_per_km x 0.4 km of road) per lane, the density drawn
+  # for each lane: 1-4 per lane, 3-12 in all. Was 4-8.
+  mainline_count: {min: 3, max: 12}
   # Length of acceleration lanes that end, 17 of them over 6 locations. Was
   # 120-260. drop_at (260 m) stays above the p95 (249.5 m).
   lane_remaining_at_start: {min: 71.0, max: 250.0, median: 185.0, units: m}
-  gap_distribution: fitted_from_exid       # config/exid_merge.yaml, accepted_gap
+  # Gaps come from the density and the drivers' desired gaps (placement below).
+  # exiD's accepted gaps (config/exid_merge.yaml, accepted_gap) are the gaps
+  # merging drivers CHOSE: they describe the decision, not the traffic it was
+  # made in, so they are what outcomes are compared against, not what scenes
+  # are drawn from.
+  gap_distribution: from_density_and_desired_gaps
   idm_params_per_vehicle: sampled_from_fitted_distribution   # config/idm_params.yaml
   mu: {nominal: 0.8}
+  # DECIDED 2026-11-30 (src/sim/scene.py). Every value is drawn uniformly in
+  # probability over exiD p5-p95, linear between the recorded quantiles. Per
+  # through lane one density and one speed: lane 0 from the target-lane speeds
+  # above, lanes 1 and 2 from the whole mainline. The 0.4 km stretch is centred
+  # on the ego, so there is traffic behind it as well as ahead (exiD: the merging
+  # car had a target-lane follower in 70% of merges). No car starts closer to
+  # its leader than its own IDM desired gap at its speed (s0 + v*T); positions
+  # are otherwise uniform. The planner's reference speed is lane 0's.
+  placement:
+    window: road_length_centred_on_ego
+    speed: one_per_lane
+    min_gap: idm_desired_gap
+    reference_speed: target_lane
 
 # Results are reported PER REGIME, not averaged. One scenario, four interaction
 # characters -- averaging them hides exactly the cases that carry information.
@@ -168,6 +187,12 @@ feasibility_coupling:
     Reject a sampled scenario unless a reference planner can complete the merge
     from the initial state. Records the rejection rate so the sampler's bias is
     visible.
+  # As implemented (src/sim/scene.py), with every rejection counted per scene:
+  #   infeasible  no candidate into lane 0 passes the envelope from the start
+  #               (the common grid and envelope, no traffic: arm-independent)
+  #   no_room     a lane's cars do not fit at their desired gaps
+  #   crashes     the traffic run alone for t_max has two cars collide
+  reference: common_grid_and_envelope_without_traffic
 
 # --- splits ----------------------------------------------------------------- #
 splits:

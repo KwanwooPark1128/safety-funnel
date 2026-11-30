@@ -17,7 +17,7 @@ export PYTHONDONTWRITEBYTECODE := 1
 
 .DEFAULT_GOAL := help
 .PHONY: help venv test test-v gate lint clean reproduce probe sweep tracking latency exid \
-        horizon margin prediction
+        horizon margin prediction batch
 
 help:
 	@echo "make venv      - create the virtualenv and install dependencies"
@@ -28,6 +28,7 @@ help:
 	@echo "make tracking  - how far the car ends up from the plan, per noise level"
 	@echo "make horizon   - what a 4-8 s planning horizon costs and changes"
 	@echo "make margin    - margin budget: own tracking + prediction of other cars"
+	@echo "make batch ARGS=\"--name N --seeds 0-249\" - closed-loop runs -> results/runs/N/"
 	@echo "make latency   - re-measure seconds per planner work unit (idle machine)"
 	@echo "make exid EXID_ROOT=/path/to/exiD - regenerate config/ from the dataset"
 	@echo "make prediction EXID_ROOT=... - prediction error of mainline cars, held out"
@@ -77,6 +78,11 @@ horizon: venv
 
 margin: venv
 	$(PY) tools/margin_budget.py
+
+# Closed-loop episodes on scenes drawn from exiD (src/sim/scene.py, src/sim/batch.py).
+#   make batch ARGS="--name design-abc --seeds 0-249"
+batch: venv
+	$(PY) tools/run_batch.py $(ARGS)
 
 # Not part of `reproduce`: the dataset cannot be redistributed, so the results
 # it produced are committed in config/ and the run needs the data locally.
