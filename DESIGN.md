@@ -121,14 +121,22 @@ curve, so `s` means the same in every lane and a lane change is a move in `d`.
 
 Curvature stays an opt-in parameter (R ≥ 400 m).
 
-**Ranges come from exiD**, p5–p95 ([scenarios/manifest.yaml](scenarios/manifest.yaml)):
+**Ranges come from exiD** ([scenarios/manifest.yaml](scenarios/manifest.yaml)):
+p1–p99 of the training recordings for traffic, and p5–p95 for the lane
+length, which comes from only 17 lanes.
 
 | Quantity | Range |
 |---|---|
-| Ego entry speed | 14.4–26.5 m/s |
-| Mainline speed | 20.1–30.6 m/s |
+| Ego entry speed | 12.0–29.5 m/s |
+| Speeds of placed cars, target lane / other lanes | 11.6–36.1 / 3.1–41.6 m/s |
 | Lane remaining at start | 71–250 m |
-| Mainline density | 2.2–10.7 veh/km/lane |
+| Density, target lane / other lanes | 0–26.7 / 1.0–16.8 veh/km/lane |
+
+**Why the tails were widened.** Until 2026-11-30 every range was p5–p95.
+The scene check then showed what that cost: the hardest tenth of each margin
+never appeared. No follower closed faster than about 13 m/s, though 5% of
+held-out merges had one above 20 m/s. The ranges were widened before any
+design-split result, and the old values are kept in the manifest.
 
 **One seed, one scene** (`src/sim/scene.py`). The same seed gives the same
 scene to every arm and both traffic modes. The statistics come from exiD's
@@ -155,20 +163,26 @@ Each exiD statistic is used only for what it measures without bias:
   against.
 - **How values are drawn.** A Gaussian copula carries the measured
   correlations. Each value is read off its quantile function, uniformly in
-  probability over p5–p95. The cost is that the drawn tails are thinner than
-  exiD's (§12).
+  probability over p1–p99.
 - **Where the cars are.** The 0.4 km stretch is centred on the ego, so there
-  is traffic behind it as well as ahead.
+  is traffic behind it as well as ahead. No car enters during a run, so lane 0
+  reaches farther back: as far as the fastest drawn follower comes from within
+  `t_max` (exiD p99, 24.9 m/s × 19.6 s = 489 m).
+- **The measured neighbours** are placed where they were measured, inside the
+  stretch or not.
 
-**Against held-out exiD** (medians, drawn vs held-out):
+**Against held-out exiD** (drawn vs held-out):
 
-| Quantity | Drawn | Held-out exiD |
-|---|---|---|
-| Entry speed | 21.5 m/s | 21.0 m/s |
-| Gap to the car ahead | 83 m | 86 m |
-| Gap to the car behind | 48 m | 38 m |
-| Lane-0 density | 7.5 veh/km | 7.1 veh/km |
-| A car ahead is present | 0.956 | 0.955 |
+| Quantity | Median, drawn | Median, held-out | p95, drawn | p95, held-out |
+|---|---|---|---|---|
+| Entry speed | 21.6 m/s | 21.0 m/s | 26.6 | 26.3 |
+| Gap to the car ahead | 82 m | 86 m | 239 | 225 |
+| Gap to the car behind | 49 m | 38 m | 153 | 161 |
+| How much faster the car behind is | 3.4 m/s | 4.4 m/s | 15.3 | 20.5 |
+| Lane-0 density | 7.5 veh/km | 7.1 veh/km | 15.0 | 17.5 |
+| A car ahead is present | 0.956 | 0.955 | | |
+
+The full table is in `results/scene_validation.md`.
 
 A scene is redrawn — and the reason counted — when:
 - no candidate into lane 0 passes the envelope from the start (common grid,
@@ -655,7 +669,7 @@ The plant's RK4 step has 6.97× stability margin at its stiffest speed.
 
 ### 11.1 What this repository has
 
-**Built and tested** (306 tests):
+**Built and tested** (307 tests):
 - models, road
 - candidates, envelope, cost, grid search with fallback
 - the traffic check with the A/B/C margins
@@ -765,9 +779,9 @@ These stay out of every results table until §9.5 is answered.
 | Scene generator must keep the ego-free world crash-free | **Closed:** every scene is run without the ego for `t_max` and redrawn if it crashes (§4). |
 | Sensor noise level for the main comparison | **Closed:** `large`, declared 2026-11-30 (§9.4); the runner's default. |
 | Safety axis: raw RSS saturates | **Closed (2026-11-30):** scored against real drivers — at fault where less safe than 95% of exiD's drivers in the same role (§9.2). Raw RSS still reported. |
-| Drawn tails are thinner than exiD's | Every value is drawn within p5–p95 (the manifest's convention), so the most extreme 10% of each margin never appears. Example: a follower closing at more than ~13 m/s is never drawn, though held-out exiD has 5% above 20 m/s (`results/scene_validation.md`). Those are the hardest scenes for every arm. Owner to decide before the design-split runs: keep p5–p95 and say so, or widen to p1–p99 (exiD has the data; `tools/exid_scene_stats.py` would record p1 and p99). |
+| Drawn tails are thinner than exiD's | **Closed (2026-11-30):** traffic ranges widened to p1–p99, before any design-split result (§4). The follower closing speed at p95 is now 15.3 m/s drawn vs 20.5 held-out, where it was 13.5 before. The remaining gap is the training/held-out location mix: training's own p95 is 18.3. |
 | Non-reactive collisions | A non-reactive follower cannot see the ego, and once the ego has merged the planner leaves it to that car (RSS). A faster follower then nearly always hits it, so the collision count says little about the planner. Report non-reactive safety only through fault. Note: "hit from behind" is **not** automatically "not the ego's fault" — RSS blames a cut-in made inside the follower's safe distance. |
-| No inflow at the upstream end | The cars of a scene are all there at t = 0; none enter later. A car closing at exiD's p95 speed difference behind a merging car (18.3 m/s) covers 358 m in `t_max`, against a 200 m half-window, so a late, fast arrival from farther back is missing. Stated as a limit (`results/scene_validation.md`). |
+| No inflow at the upstream end | The cars of a scene are all there at t = 0; none enter later. Lane 0 therefore reaches back 489 m: as far as the fastest drawn follower (exiD p99, 24.9 m/s) comes from within `t_max`. The other lanes keep 200 m each way, so a fast arrival in lane 1 from farther back is missing. That matters only once the ego is in lane 1; stated as a limit. |
 | Interaction regimes (cooperative / uncooperative / dense / sparse) | Boundaries must come from exiD quantiles, or the split is dropped. No hand-made situations. |
 | `a_max` / `a_min` | Bounded only through the friction circle; decide whether to add a check. |
 | μ = 0.8 | Report the μ = 0.9 column too. |

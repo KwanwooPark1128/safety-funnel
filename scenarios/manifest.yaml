@@ -42,9 +42,12 @@ traffic:
   # were overtaking anyway, so this is an upper bound on courtesy lane changes
   # -- the size of what "no MOBIL" leaves out, reported as a limit, not hidden.
   occupy_lanes: [0, 1, 2]
-  # Vehicles per km per lane, exiD mainline p5-p95 (was an invented 0.3-0.9
-  # "density" with no unit).
-  lane_density_veh_per_km: {min: 2.2, max: 10.7, median: 5.1}
+  # Vehicles per km per lane, time-weighted, exiD training p1-p99 per lane
+  # class (config/exid_scenes.yaml). Was an invented 0.3-0.9 "density" with no
+  # unit, then the whole mainline's p5-p95, 2.2-10.7.
+  lane_density_veh_per_km:
+    target_lane: {min: 0.0, max: 26.7, median: 8.8}
+    other_lanes: {min: 1.0, max: 16.8, median: 4.8}
 
   # ANTICIPATORY YIELDING. IDM alone is reflexive -- a vehicle brakes because
   # something appeared ahead, whether that is a merging car or a cardboard box.
@@ -115,17 +118,24 @@ traffic:
 # that cannot be solved by any planner scores nothing and only inflates the
 # fallback rate.
 #
-# MEASURED ranges are exiD p5-p95 (config/exid_merge.yaml, 6,263 merges into
-# lanes that end, 93 recordings). They replaced invented ones on 2026-09-27;
-# the old values are kept in comments so the change is visible.
+# MEASURED ranges. They replaced invented ones on 2026-09-27 (exiD p5-p95,
+# config/exid_merge.yaml). On 2026-11-30, before any design-split result, the
+# traffic ranges were widened to exiD p1-p99 of the TRAINING recordings
+# (config/exid_scenes.yaml): drawn within p5-p95 only, the hardest tenth of
+# each margin never appeared -- no follower closing faster than ~13 m/s,
+# though 5% of held-out merges had one above 20 m/s (results/
+# scene_validation.md). The lane length keeps p5-p95: it comes from 17 lanes.
+# The old values are kept in comments so each change is visible.
 randomise:
   # Speed where merging cars first appear near the start of the acceleration
-  # lane. Was 8-20.
-  ego_initial_speed: {min: 14.4, max: 26.5, median: 21.3, units: m/s}
-  # Target-lane vehicles (leader and follower) at the crossing. Was 14-24.
-  # The whole mainline is faster (p5-p95 16.7-37.7 m/s): outer lanes run
-  # quicker, which matters once lanes 1 and 2 are populated.
-  mainline_speed: {min: 20.1, max: 30.6, median: 24.2, units: m/s}
+  # lane. Was 8-20, then 14.4-26.5 (p5-p95).
+  ego_initial_speed: {min: 12.0, max: 29.5, median: 21.3, units: m/s}
+  # Speeds of the cars the generator places, per lane class; each car's speed
+  # differs from its neighbour's by a measured consecutive-car difference and is
+  # held inside these. Was one speed per lane, 20.1-30.6 for the target lane
+  # (its leader and follower at the crossing).
+  target_lane_speed: {min: 11.6, max: 36.1, median: 24.1, units: m/s}
+  other_lanes_speed: {min: 3.1, max: 41.6, median: 26.0, units: m/s}
   # round(per-lane density x 0.4 km of road) on each open stretch, the density
   # drawn per lane (placement below). Was 4-8, then 3-12 with one count per lane.
   mainline_count: {from: density_per_lane}
@@ -155,7 +165,9 @@ randomise:
   #     p5-p95. Consecutive gaps are NOT chained: exiD has them only where a
   #     leader is in view, weighted by vehicles, and chaining them packed lanes
   #     two to three times too densely.
-  # Every value uniform in probability over p5-p95, linear between quantiles.
+  # Every value uniform in probability over p1-p99 (the lane length p5-p95),
+  # linear between quantiles. The measured neighbours are placed where they
+  # were measured, inside the stretch or not.
   # The 0.4 km stretch is centred on the ego. The planner's reference speed is
   # the target-lane leader's (else the follower's, else the ego's).
   placement:

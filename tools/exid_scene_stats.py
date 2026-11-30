@@ -49,8 +49,10 @@ from src.eval.rss import RSSParams, safe_distance  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 # Finer than exid_extract's p5..p95, because the scene generator reads the
-# quantile function between them.
-QUANTILES = (5, 10, 25, 50, 75, 90, 95)
+# quantile function between them, and out to p1 and p99: drawn only within
+# p5-p95, the hardest tenth of each margin -- a follower closing at 20 m/s --
+# never appeared (decided 2026-11-30, results/scene_validation.md).
+QUANTILES = (1, 5, 10, 25, 50, 75, 90, 95, 99)
 ENTRY_VARS = ("v_entry", "lead_gap", "lead_dv", "rear_gap", "rear_dv")
 
 

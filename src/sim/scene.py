@@ -25,19 +25,26 @@ Only what exiD measures without bias is used, each for what it measures:
   how fast              outward from a car whose speed is drawn, each next car's
           speed differs from its neighbour's by a measured consecutive-vehicle
           speed difference (Spearman with the gap ~0 in exiD, so the in-view
-          bias does not reach it), kept inside its lane's measured p5-p95. How
+          bias does not reach it), kept inside its lane's measured p1-p99. How
           often that binds is counted with the scene.
   drivers               each car its own exiD driver (traffic/population.py);
           lane-0 drivers yield with exiD's net share (traffic/fleet.py)
 
-The stretch is the road's length, 0.4 km, centred on the ego, so there is
-traffic behind as well as ahead.
+The stretch the density fills is the road's length, 0.4 km, centred on the
+ego, so there is traffic behind as well as ahead. Lane 0 reaches farther back:
+as far as a car closing at the largest speed difference drawn behind a merging
+car (exiD p99) can come from within t_max, since no car enters during a run.
+The two measured neighbours are placed where they were measured, inside the
+stretch or not: a leader 300 m ahead is still the leader whose speed the
+planner refers to.
 
 How a value is drawn: a Gaussian copula carries the measured Spearman
 correlations (Pearson 2*sin(pi*rho/6) on the normal scale); each margin is then
 read off its quantile function, linear between the recorded quantiles and
-uniform in probability over p5-p95. Outside p5-p95 the summary has nothing to
-interpolate, which is also where the manifest's ranges stop.
+uniform in probability over p1-p99 (decided 2026-11-30; within p5-p95 only, the
+hardest tenth of each margin never appeared). Outside p1-p99 the summary has
+nothing to interpolate. The length of lane left comes from 17 lanes, where p1
+and p99 mean nothing, and stays within p5-p95.
 
 The planner's reference speed is the target-lane leader's, the speed the grid's
 offsets are measured against (planner/candidates.py); without a leader, the
@@ -77,8 +84,8 @@ from ..traffic.population import sample_driver
 from .loop import LoopConfig, Start
 
 CONFIG = Path(__file__).resolve().parents[2] / "config"
-LEVELS = (0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95)
-KEYS = ("p5", "p10", "p25", "p50", "p75", "p90", "p95")
+LEVELS = (0.01, 0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95, 0.99)
+KEYS = ("p1", "p5", "p10", "p25", "p50", "p75", "p90", "p95", "p99")
 ENTRY = ("v_entry", "lead_gap", "lead_dv", "rear_gap", "rear_dv")
 REDRAW_REASONS = ("infeasible", "no_room", "crashes")
 # The planner's own sampling step (planner/search.py, plan(dt=...)).
@@ -99,12 +106,12 @@ def _q(entry: dict, keys=KEYS) -> tuple[float, ...]:
 
 
 def quantile(q: tuple[float, ...], u, levels=LEVELS):
-    """The quantile function at u in [0, 1], squeezed onto the recorded p5-p95."""
+    """The quantile function at u in [0, 1], squeezed onto the outermost recorded levels."""
     return np.interp(levels[0] + (levels[-1] - levels[0]) * np.asarray(u, dtype=float), levels, q)
 
 
 def draw(q: tuple[float, ...], rng: np.random.Generator, levels=LEVELS) -> float:
-    """One value, uniform in probability over p5-p95, linear between quantiles."""
+    """One value, uniform in probability between the outermost levels, linear between."""
     return float(quantile(q, rng.uniform(0.0, 1.0), levels))
 
 
@@ -235,7 +242,7 @@ class Scene:
     entry: dict                      # the drawn lead/rear gaps and speed differences
     lane_density: tuple[float, ...]  # [veh/km] per through lane, as drawn
     cars: tuple[Car, ...]
-    clipped_speeds: int              # speeds held inside their lane's p5-p95
+    clipped_speeds: int              # speeds held inside their lane's p1-p99
     redraws: dict
 
     def fleet(self, road: MergeRoad, mode: str) -> TrafficFleet:
@@ -329,8 +336,11 @@ def generate(seed: int, road: MergeRoad | None = None, cfg: LoopConfig | None = 
                           for i in range(len(road.through)))
         s0, v0 = road.drop_at - lane_left, x["v_entry"]
         window = (s0 - 0.5 * span, s0 + 0.5 * span)
+        # Lane 0 reaches back as far as a car closing at the largest speed
+        # difference drawn behind a merging car can come from within t_max.
+        window0 = (s0 - max(0.5 * span, cfg.t_max * dist.entry["rear_dv"][-1]), window[1])
 
-        lanes = [_lane_zero(x, has_lead, has_rear, densities[0], s0, window, dist.target,
+        lanes = [_lane_zero(x, has_lead, has_rear, densities[0], s0, window0, dist.target,
                             draws, fore, aft, length)]
         lanes += [_other_lane(rho, window, dist.other, draws, length) for rho in densities[1:]]
         if any(lane is None for lane in lanes):

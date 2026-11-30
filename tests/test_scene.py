@@ -60,13 +60,19 @@ class _FixedU:
         return self.u
 
 
-def test_a_draw_reads_the_quantile_function_over_p5_to_p95():
+def test_a_draw_reads_the_quantile_function_over_p1_to_p99():
     q = EXID.entry["v_entry"]
-    assert draw(q, _FixedU(0.0)) == pytest.approx(q[0])          # p5
-    assert draw(q, _FixedU(0.5)) == pytest.approx(q[3])          # p50
-    assert draw(q, _FixedU(1.0)) == pytest.approx(q[-1])         # p95
-    # Halfway between p5 and p10 in probability is halfway between them in value.
-    assert float(quantile(q, 0.025 / 0.9)) == pytest.approx(0.5 * (q[0] + q[1]))
+    assert draw(q, _FixedU(0.0)) == pytest.approx(q[0])          # p1
+    assert draw(q, _FixedU(0.5)) == pytest.approx(q[4])          # p50
+    assert draw(q, _FixedU(1.0)) == pytest.approx(q[-1])         # p99
+    # Halfway between p1 and p5 in probability is halfway between them in value.
+    assert float(quantile(q, 0.02 / 0.98)) == pytest.approx(0.5 * (q[0] + q[1]))
+
+
+def test_the_lane_length_from_17_lanes_stays_within_p5_to_p95():
+    lanes = yaml.safe_load((REPO / "config" / "exid_merge.yaml").read_text())
+    q = lanes["acceleration_lanes"]["length_m_ending"]
+    assert EXID.lane_left == tuple(float(q[k]) for k in ("p5", "p25", "p50", "p75", "p95"))
 
 
 def test_the_copula_carries_the_measured_rank_correlations():
@@ -77,15 +83,23 @@ def test_the_copula_carries_the_measured_rank_correlations():
 
 
 def test_the_manifest_ranges_are_the_exid_quantiles_it_cites():
-    with open(REPO / "scenarios" / "manifest.yaml") as fh:
-        r = yaml.safe_load(fh)["randomise"]
-    with open(REPO / "config" / "exid_merge.yaml") as fh:
-        x = yaml.safe_load(fh)
-    for key, q in (("ego_initial_speed", x["merges"]["entry_speed_mps"]),
-                   ("lane_remaining_at_start", x["acceleration_lanes"]["length_m_ending"]),
-                   ("mainline_speed", x["accepted_gap"]["target_lane_speed_mps"])):
-        assert r[key]["min"] == pytest.approx(q["p5"], abs=0.6), key
-        assert r[key]["max"] == pytest.approx(q["p95"], abs=0.6), key
+    """The contract states what the generator draws: traffic over exiD p1-p99
+    of the training recordings, the lane length over p5-p95 of its 17 lanes."""
+    m = yaml.safe_load((REPO / "scenarios" / "manifest.yaml").read_text())
+    r = m["randomise"]
+    s = yaml.safe_load((REPO / "config" / "exid_scenes.yaml").read_text())["training"]
+    x = yaml.safe_load((REPO / "config" / "exid_merge.yaml").read_text())
+    for key, q, lo, hi in (
+            ("ego_initial_speed", s["entry"]["v_entry_mps"], "p1", "p99"),
+            ("target_lane_speed", s["following"]["target_lane"]["speed_mps"], "p1", "p99"),
+            ("other_lanes_speed", s["following"]["other_lanes"]["speed_mps"], "p1", "p99"),
+            ("lane_remaining_at_start", x["acceleration_lanes"]["length_m_ending"], "p5", "p95")):
+        assert r[key]["min"] == pytest.approx(q[lo], abs=0.6), key
+        assert r[key]["max"] == pytest.approx(q[hi], abs=0.6), key
+    for cls in ("target_lane", "other_lanes"):
+        q = s["following"][cls]["density_veh_per_km_per_lane"]
+        got = m["traffic"]["lane_density_veh_per_km"][cls]
+        assert (got["min"], got["max"]) == (pytest.approx(q["p1"]), pytest.approx(q["p99"]))
 
 
 def test_the_ego_and_its_neighbours_are_the_drawn_measured_ones(scenes):
@@ -152,12 +166,23 @@ def test_no_placed_car_starts_inside_its_desired_gap(scenes):
                 assert leader.rear - follower.front >= desired - 1e-9
 
 
-def test_traffic_is_centred_on_the_ego(scenes):
+def test_the_density_fills_the_stretch_centred_on_the_ego(scenes):
+    """The measured neighbours sit where they were measured, inside it or not.
+    Lane 0 reaches back as far as the fastest drawn closer comes from in t_max."""
     half = 0.5 * ROAD.curve.length
+    back0 = max(half, LoopConfig().t_max * EXID.entry["rear_dv"][-1])
+    assert back0 > half                       # exiD's p99 closer: ~25 m/s x 19.6 s
     for sc in scenes:
+        lane0 = [c for c in sc.cars if c.lane == 0]
+        measured = set()
+        if sc.entry["lead_gap"] is not None:
+            measured.add(min((c for c in lane0 if c.s > sc.start.s0), key=lambda c: c.s).id)
+        if sc.entry["rear_gap"] is not None:
+            measured.add(max((c for c in lane0 if c.s < sc.start.s0), key=lambda c: c.s).id)
         for c in sc.cars:
-            assert sc.start.s0 - half - 1e-9 <= c.rear
-            assert c.front <= sc.start.s0 + half + 1e-9
+            if c.id not in measured:
+                assert sc.start.s0 - (back0 if c.lane == 0 else half) - 1e-9 <= c.rear
+                assert c.front <= sc.start.s0 + half + 1e-9
         assert len({c.id for c in sc.cars}) == len(sc.cars)
 
 

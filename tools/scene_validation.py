@@ -11,7 +11,7 @@ compares what it draws on the design seeds with the HELD-OUT recordings
   bookkeeping                redraws by reason; speeds held inside their range
 
 It also states the one limit the window leaves: how far a car closing at the
-measured p95 speed difference travels in t_max, against the half-window.
+largest speed difference drawn (p99) travels in t_max, against the half-window.
 
     python tools/scene_validation.py [--seeds 0-249]   -> results/scene_validation.md
 """
@@ -34,7 +34,7 @@ from src.sim.loop import LoopConfig  # noqa: E402
 from src.sim.scene import generate  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
-P = ("p5", "p25", "p50", "p75", "p95")
+P = ("p1", "p5", "p25", "p50", "p75", "p95", "p99")
 
 
 def git(*args: str) -> str:
@@ -64,7 +64,9 @@ def main() -> int:
     for sc in scenes:
         for i in range(len(road.through)):
             cars = sorted((c for c in sc.cars if c.lane == i), key=lambda c: -c.s)
-            (dens0 if i == 0 else dens_o).append(len(cars) / (span / 1000.0))
+            # Density on the 0.4 km centred on the ego, where every lane has cars.
+            inside = [c for c in cars if abs(c.s - sc.start.s0) <= 0.5 * span]
+            (dens0 if i == 0 else dens_o).append(len(inside) / (span / 1000.0))
             for leader, follower in zip(cars, cars[1:]):
                 if i == 0 and leader.s > sc.start.s0 > follower.s:
                     continue                       # the ego is between them
@@ -74,7 +76,7 @@ def main() -> int:
         redraws.update(sc.redraws)
     n_cars = sum(len(sc.cars) for sc in scenes)
     clipped = sum(sc.clipped_speeds for sc in scenes)
-    reach = float(train["entry"]["rear_dv_mps"]["p95"]) * cfg.t_max
+    reach = float(train["entry"]["rear_dv_mps"]["p99"]) * cfg.t_max
 
     config = ("config/exid_scenes.yaml", "config/exid_merge.yaml", "config/idm_params.yaml")
     lines = [
@@ -88,8 +90,9 @@ def main() -> int:
                                  for f in config), "",
         "The generator reads the TRAINING recordings; the right-hand column is the "
         f"{held['entry']['n']} merges and following samples of the held-out recordings it "
-        "never saw. Columns are p5 / p25 / p50 / p75 / p95. Generated values are drawn "
-        "within p5-p95 by construction, so their own p5 and p95 sit inside exiD's.", "",
+        "never saw. Columns are p1 / p5 / p25 / p50 / p75 / p95 / p99. Traffic values are "
+        "drawn within the training recordings' p1-p99, so their own p1 and p99 sit inside "
+        "those; the tails are where a too-narrow draw shows.", "",
         "| quantity | drawn scenes | held-out exiD | n drawn | n exiD |",
         "|---|---|---|---|---|",
         row("entry speed [m/s]", [sc.start.v0 for sc in scenes], he["v_entry_mps"], 2),
@@ -112,15 +115,16 @@ def main() -> int:
         f"| {he['rear_present']:.3f} |", "",
         f"Redraws before acceptance over {len(scenes)} scenes: "
         + ", ".join(f"{k} {v}" for k, v in sorted(redraws.items()))
-        + f". Speeds held inside their lane's p5-p95: {clipped} of {n_cars} cars "
+        + f". Speeds held inside their lane's p1-p99: {clipped} of {n_cars} cars "
         f"({100.0 * clipped / max(n_cars, 1):.1f}%).", "",
         f"Density is counted on the 0.4 km stretch, so it moves in steps of "
         f"{1000.0 / span:.1f} veh/km.", "",
-        f"**The window's limit.** A car closing at the measured p95 speed difference behind "
-        f"a merging car ({train['entry']['rear_dv_mps']['p95']:.1f} m/s) covers {reach:.0f} m "
-        f"in t_max = {cfg.t_max:g} s, against a half-window of {0.5 * span:.0f} m. No car "
-        "enters the stretch during a run, so late arrivals from beyond it are missing; "
-        "stated as a limit (DESIGN.md section 12).",
+        f"**The window.** No car enters during a run, so lane 0 reaches back as far as a "
+        f"car closing at the largest speed difference drawn behind a merging car (p99, "
+        f"{train['entry']['rear_dv_mps']['p99']:.1f} m/s) comes from in t_max = "
+        f"{cfg.t_max:g} s: {reach:.0f} m. The other lanes keep {0.5 * span:.0f} m each way; "
+        "a fast arrival from farther back in them is missing, which matters only once the "
+        "ego is in lane 1 (DESIGN.md section 12).",
     ]
     out = REPO / "results" / "scene_validation.md"
     out.write_text("\n".join(lines) + "\n")
