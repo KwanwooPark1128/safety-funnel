@@ -70,6 +70,9 @@ def test_a_run_writes_its_provenance_and_one_row_per_episode(tmp_path):
     assert row["outcome"] in OUTCOMES
     assert row["scene"]["seed"] == 0 and sum(row["scene"]["cars_per_lane"]) >= 3
     assert row["n_plans"] > 0 and row["planner"]["wall_ms_p99"] > 0.0
+    assert row["noise"] == "large"                       # the declared condition
+    assert set(row["rss"]) == {"ego_frames", "ego_time_s", "ego_events", "other_frames",
+                               "max_deficit_m", "collision_fault"}
 
     summary = (out / "summary.md").read_text().splitlines()
     assert summary[0] == "# Batch `test`"

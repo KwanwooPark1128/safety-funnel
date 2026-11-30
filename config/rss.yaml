@@ -1,0 +1,22 @@
+# RSS parameters for judging fault (src/eval/rss.py). Not used by any planner.
+#
+# Model: Shalev-Shwartz, Shammah & Shashua, "On a Formal Model of Safe and
+# Scalable Self-driving Cars", arXiv:1708.06374 (2017), Lemma 2 (safe
+# longitudinal distance) and Definitions 3, 9, 10 (danger threshold, who must
+# respond).
+#
+# Values: Intel ad-rss-lib, "Parameter Discussion" appendix, the set it gives
+# "as a conservative starting point":
+#   https://intel.github.io/ad-rss-lib/ad_rss/Appendix-ParameterDiscussion/
+# Decided 2026-11-30, before any result was judged with them.
+source: intel ad-rss-lib, Appendix-ParameterDiscussion
+# "the initial value for the ego vehicle response time will be assumed as 1 second"
+response_time_ego_s: 1.0
+# "a common sense value for human drivers is about 2 seconds" -- every traffic car
+response_time_other_s: 2.0
+# longitudinal acceleration during the response time (cars range 3.4-7 m/s^2 there)
+accel_max_mps2: 3.5
+# the rear car brakes at least this hard: German driving-school rule of thumb
+brake_min_mps2: 4.0
+# the front car brakes at most this hard: same rule of thumb
+brake_max_mps2: 8.0

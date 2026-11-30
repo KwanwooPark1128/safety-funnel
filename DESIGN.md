@@ -409,6 +409,42 @@ A run below 5 m/s is flagged **void**: the plant's tyre model is not valid there
 
 Stopping is not an improvement. All axes are read together.
 
+**How fault is judged** (`src/eval/rss.py`, parameters in `config/rss.yaml`).
+The judge uses RSS longitudinal (Shalev-Shwartz et al. 2017):
+- **Safe distance:** Lemma 2.
+- **Dangerous:** both the longitudinal and the lateral distance are unsafe.
+  "Lateral" here means the bodies overlap across the road.
+- **Who made it** (Defs. 3, 9, 10): danger that began laterally belongs to the
+  car that moved across, which is always the ego. Danger that began
+  longitudinally belongs to the rear car.
+- **Proper response is not checked**, as declared above.
+
+The parameters are ad-rss-lib's documented "conservative starting point":
+
+| Parameter | Value |
+|---|---|
+| response time, ego | 1 s |
+| response time, other cars | 2 s |
+| acceleration during response | 3.5 m/s² |
+| braking, at least | 4 m/s² |
+| braking, at most | 8 m/s² |
+
+The judge reads only the true states the run logged; no planner sees it. Each
+episode row carries the ego-made dangerous frames and events, the frames other
+cars made, the deepest deficit in metres, and whose fault a collision was.
+
+**What a first check found (2026-11-30, before any result).** With these
+values a human follower at an equal 25 m/s needs about 150 m behind the car
+that cuts in. Real drivers merge with a median 50 m to the target-lane
+follower (exiD, `accepted_gap.rear_gap_m`). In 120 development episodes
+(seeds 0–19, uncommitted code, not a result), 14–17 of 20 runs of *every* arm
+had ego-made danger; the median deficit was 77–146 m.
+
+So on this scale almost any merge in traffic is the ego's fault, a human's
+included. The measure barely separates the arms. How the safety axis of §9.5
+is scored is therefore an open decision (§12), and is settled before any
+design-split result.
+
 ### 9.3 Splits and freeze
 
 | Split | Seeds | Use |
@@ -423,8 +459,14 @@ are regenerated.
 ### 9.4 Pass criteria S1–S8
 
 Declared in v5.0 (2026-09-18), before any result, and **unchanged**. They are
-judged on the held-out split at ε = 0.05, the operating point
-`src/funnel/margins.py` has used since 2026-10-08.
+judged on the held-out split at:
+- **ε = 0.05**, the operating point `src/funnel/margins.py` has used since
+  2026-10-08;
+- **sensor noise `large`** (declared 2026-11-30): a localiser exactly at
+  Reid et al.'s freeway requirement. It is the realistic condition, and noise
+  barely moves the ego's tracking error (§10).
+
+`none` and `small` are reported at ε = 0.05 as sensitivity runs.
 
 | ID | Criterion | Type | If it fails |
 |---|---|---|---|
@@ -460,7 +502,7 @@ Declared now, before any result from this repository's code.
 ```
 
 **What is plotted.**
-- x axis: merge rate. y axis: ego-at-fault violation rate (§9.2).
+- x axis: merge rate. y axis: ego-at-fault violation rate (§9.2; how it is scored is open, §12).
 - Each arm is one curve through ε = 0.20, 0.10, 0.05, 0.01. A is a single point
   (no margin).
 - D is drawn twice: latency off and latency on. The shift between the two is
@@ -520,12 +562,16 @@ The run is written to `results/runs/<name>/`:
 | File | Content |
 |---|---|
 | `run.json` | commit, whether reportable, exact command, seeds and split, arms, modes, ε, latency (`work` or `zero`), noise, SHA-256 of every config file, Python/NumPy versions, start and finish times |
-| `episodes.jsonl` | one JSON row per episode, in (arm, mode, seed) order: the episode's settings; `scene` (start, lane speeds and densities, cars per lane, redraws); everything in `LoopLog.summary()` (outcome, void, collision with `induced` and `ego_part`, `s_merged`, `t_merged`, fallbacks, tracking errors); `planner` (wall p50/p99/max in ms, work units, rejections by traffic) |
+| `episodes.jsonl` | one JSON row per episode, in (arm, mode, seed) order: the episode's settings; `scene` (start, lane speeds and densities, cars per lane, redraws); everything in `LoopLog.summary()` (outcome, void, collision with `induced` and `ego_part`, `s_merged`, `t_merged`, fallbacks, tracking errors); `rss` (ego-made dangerous frames, time and events, frames other cars made, deepest deficit in m, whose fault a collision was — §9.2); `planner` (wall p50/p99/max in ms, work units, rejections by traffic) |
 | `summary.md` | the same provenance, then outcome counts per arm and mode |
 
 **What is kept.** Per-frame logs are not kept. A metric that needs frames —
-the RSS violation frames of §9.2, for instance — has to be computed inside the
-episode and added to its row.
+the RSS judgement of §9.2, for instance — is computed inside the episode and
+added to its row.
+
+**What is committed.** All three files of a run are committed. They hold no
+frames and no exiD rows, since the scenes are drawn, not recorded. Figures are
+drawn from them.
 
 **Pairing.** The scene and the sensor-noise stream both come from the seed, so
 rows pair by `seed` across arms and modes.
@@ -566,7 +612,7 @@ The plant's RK4 step has 6.97× stability margin at its stiffest speed.
 
 ### 11.1 What this repository has
 
-**Built and tested** (286 tests):
+**Built and tested** (296 tests):
 - models, road
 - candidates, envelope, cost, grid search with fallback
 - the traffic check with the A/B/C margins
@@ -575,11 +621,12 @@ The plant's RK4 step has 6.97× stability margin at its stiffest speed.
 - traffic from exiD with yielding, contact and outcomes
 - exiD extraction, prediction error, margin budget
 - the scene generator (§4) and the batch runner with its run files (§9.8)
+- the RSS fault judge, computed inside every episode (§9.2)
 
 **Missing**, in the order needed:
 1. Arm D, its own margin and its latency model
-2. The RSS violation metric (§9.2), computed inside the episode — the y axis
-   of §9.5
+2. How the safety axis of §9.5 is scored, given that raw RSS saturates
+   (§9.2, §12)
 3. Statistics and figures
 
 **The base is this repository's `main`.** Development code outside it —
@@ -629,7 +676,7 @@ Questions the development run must answer before any of it is reused:
 | 1 | ~~Scene generator~~ — done (§4, `src/sim/scene.py`) | owner |
 | 2 | ~~Batch runner + run files~~ — done (§9.8, `make batch`) | owner |
 | 3 | Arm D in this repository, plus D's own margin (§6) and a D latency model that counts solver work, with the first compiling call reported separately. Every numeric setting of the PR #1 prototype needs a source or goes (e.g. its D-only `safety_padding 0.15 m`) | owner; contributors write the proposal |
-| 3a | The RSS violation metric inside the episode, with sourced RSS parameters | owner; contributors find the sources |
+| 3a | ~~RSS fault judge~~ — done (§9.2). Still open: how the safety axis is scored (§12) | owner |
 | 4 | Design seeds 0–249 × 2 modes: A/B/C now (`make batch`), D once it lands; diagnostics §9.6 | contributors (committed commands) |
 | 5 | ε sweep × latency off/on → the §9.5 figure | contributors |
 | 6 | Decide, with reasons, whether C's method changes (§12); declare it before the freeze | owner |
@@ -673,7 +720,9 @@ These stay out of every results table until §9.5 is answered.
 | D's latency model and D's margin | Not built (§11.3). |
 | Latency of the traffic check | Calibrated without traffic. With 7–15 cars planning took 22–27 ms median against about 15 ms without. Counted separately as `traffic_work`; calibrate before latency is relied on. |
 | Scene generator must keep the ego-free world crash-free | **Closed:** every scene is run without the ego for `t_max` and redrawn if it crashes (§4). |
-| Sensor noise level for the main comparison | The runner takes none / small / large; the level the S1–S8 runs use is not declared yet. Declare it before the design-split runs that feed §9.5. |
+| Sensor noise level for the main comparison | **Closed:** `large`, declared 2026-11-30 (§9.4); the runner's default. |
+| Safety axis: raw RSS saturates | With the ad-rss-lib values almost every merge in traffic is ego-made danger, a human's included (§9.2). Owner to decide before any design-split result. Candidate: keep RSS as the scale, and judge the ego's cut-in against the same RSS quantity measured on every exiD merge — "less safe than 95% of real merges" — with raw RSS still reported. Needs the exiD extraction of §11.3 step 4. |
+| Non-reactive collisions | A non-reactive follower cannot see the ego, and once the ego has merged the planner leaves it to that car (RSS). A faster follower then nearly always hits it, so the collision count says little about the planner. Report non-reactive safety only through fault. Note: "hit from behind" is **not** automatically "not the ego's fault" — RSS blames a cut-in made inside the follower's safe distance. |
 | No inflow at the upstream end | The cars of a scene are all there at t = 0; none enter later. The window is centred on the ego so this matters only for long runs; state it as a limit. |
 | Interaction regimes (cooperative / uncooperative / dense / sparse) | Boundaries must come from exiD quantiles, or the split is dropped. No hand-made situations. |
 | `a_max` / `a_min` | Bounded only through the friction circle; decide whether to add a check. |

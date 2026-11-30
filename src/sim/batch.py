@@ -2,8 +2,10 @@
 
 An episode builds the seed's scene (sim/scene.py), gives the arm its margin
 (funnel/margins.py), runs the closed loop and keeps one row: the episode's
-settings, the scene, `LoopLog.summary()` and the planner's timing. Every table
-and figure is computed from these rows; per-frame logs are not kept.
+settings, the scene, `LoopLog.summary()`, the RSS judgement of who made which
+situation dangerous (eval/rss.py) and the planner's timing. Every table and
+figure is computed from these rows; per-frame logs are not kept, so a metric
+that needs frames is computed here.
 
 Pairing. The scene and the sensor-noise stream both come from the seed, so the
 arms and both modes of one seed meet the same world and the same noise. The
@@ -27,6 +29,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
+from ..eval.rss import assess
 from ..funnel.margins import ARMS, epsilons, margin
 from ..road.road import MergeRoad
 from ..traffic.fleet import MODES
@@ -81,7 +84,7 @@ class Episode:
     mode: str
     epsilon: float = 0.05
     latency: str = "work"
-    noise: str = "none"
+    noise: str = "large"   # the declared condition (DESIGN.md section 9.4)
 
     def __post_init__(self) -> None:
         if self.arm == "D":
@@ -108,7 +111,9 @@ def run_episode(ep: Episode, road: MergeRoad | None = None) -> dict:
     wall = 1e3 * np.array([pl["wall_s"] for pl in log.plans])
     work = np.array([pl["work_units"] for pl in log.plans])
     traffic_work = np.array([pl["traffic_work"] for pl in log.plans])
-    return {**asdict(ep), "scene": scene.as_row(), **log.summary(),
+    rss = assess(log.frames, log.traffic, {c.id: (c.length, c.width) for c in scene.cars},
+                 road, collision=log.collision)
+    return {**asdict(ep), "scene": scene.as_row(), **log.summary(), "rss": rss,
             "planner": {"wall_ms_p50": round(float(np.percentile(wall, 50)), 3),
                         "wall_ms_p99": round(float(np.percentile(wall, 99)), 3),
                         "wall_ms_max": round(float(wall.max()), 3),

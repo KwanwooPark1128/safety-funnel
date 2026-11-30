@@ -12,8 +12,14 @@ data/
 *_recordingMeta.csv
 
 # Batch output. Results are reproduced by `make reproduce`, not committed.
-# Summary tables and figures that go in the report are added explicitly.
+# Summary tables and figures that go in the report are added explicitly, and so
+# are a batch run's provenance and its one-row-per-episode file (no frames, no
+# exiD rows: the scenes are drawn, not recorded), which every figure is drawn
+# from (DESIGN.md section 9.8). Directories are re-included so files inside can be.
 results/**
+!results/**/
 !results/.gitkeep
 !results/**/summary*.csv
 !results/**/*.md
+!results/runs/*/run.json
+!results/runs/*/episodes.jsonl

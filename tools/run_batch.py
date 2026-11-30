@@ -41,7 +41,8 @@ from src.traffic.fleet import MODES  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 CONFIG_FILES = ("config/exid_merge.yaml", "config/idm_params.yaml", "config/margins.yaml",
-                "config/prediction_error.yaml", "config/frozen_v1.yaml", "scenarios/manifest.yaml")
+                "config/prediction_error.yaml", "config/rss.yaml", "config/frozen_v1.yaml",
+                "scenarios/manifest.yaml")
 
 
 def parse_seeds(text: str) -> list[int]:
@@ -86,22 +87,29 @@ def summary_md(name: str, prov: dict, rows: list[dict]) -> str:
               f"- epsilon {prov['epsilon']}, latency `{prov['latency']}`, noise `{prov['noise']}`",
               "- config: " + ", ".join(f"`{f}` {h[:12]}" for f, h in prov["config_sha256"].items()),
               f"- started {prov['started']}, finished {prov['finished']}", "",
-              "Outcomes per arm and traffic mode (DESIGN.md section 9.1). `induced` counts "
-              "traffic-traffic crashes in reactive runs; fault attribution is not applied here.",
+              "Outcomes per arm and traffic mode (DESIGN.md section 9.1). `induced`: traffic-"
+              "traffic crashes in reactive runs. `collision, ego at fault`: the collisions RSS "
+              "puts on the ego (eval/rss.py). `RSS ego at fault`: runs with at least one "
+              "dangerous frame the ego made, and the median of such frames per run.",
               "",
-              "| arm | mode | n | " + " | ".join(OUTCOMES) + " | induced | void "
+              "| arm | mode | n | " + " | ".join(OUTCOMES) + " | induced | collision, ego at "
+              "fault | RSS ego at fault, runs | RSS ego frames, median | void "
               "| planner fallbacks, median | planner wall p99, median [ms] |",
-              "|---|---|---|" + "---|" * (len(OUTCOMES) + 4)]
+              "|---|---|---|" + "---|" * (len(OUTCOMES) + 7)]
     for arm in prov["arms"]:
         for mode in prov["modes"]:
             sel = [r for r in rows if r["arm"] == arm and r["mode"] == mode]
             n = Counter(r["outcome"] for r in sel)
             induced = sum(bool(r["collision"] and r["collision"]["induced"]) for r in sel)
+            at_fault = sum(r["rss"]["collision_fault"] == "ego" for r in sel)
+            rss_runs = sum(r["rss"]["ego_frames"] > 0 for r in sel)
+            rss_frames = np.median([r["rss"]["ego_frames"] for r in sel])
             fb = np.median([r["planner_fallbacks"] for r in sel])
             p99 = np.median([r["planner"]["wall_ms_p99"] for r in sel])
             lines.append(f"| {arm} | {mode} | {len(sel)} | "
                          + " | ".join(str(n[o]) for o in OUTCOMES)
-                         + f" | {induced} | {sum(r['void'] for r in sel)} | {fb:.0f} | {p99:.1f} |")
+                         + f" | {induced} | {at_fault} | {rss_runs} | {rss_frames:.0f} "
+                         f"| {sum(r['void'] for r in sel)} | {fb:.0f} | {p99:.1f} |")
     redraws = Counter()
     for r in rows:
         redraws.update(r["scene"]["redraws"])
@@ -120,7 +128,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--modes", nargs="+", default=list(MODES), choices=MODES)
     ap.add_argument("--epsilon", type=float, default=0.05)
     ap.add_argument("--latency", default="work", choices=LATENCY_MODES)
-    ap.add_argument("--noise", default="none", choices=tuple(NOISE_LEVELS))
+    ap.add_argument("--noise", default="large", choices=tuple(NOISE_LEVELS))
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--force", action="store_true", help="overwrite an existing run")
