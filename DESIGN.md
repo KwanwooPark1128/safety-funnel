@@ -716,7 +716,7 @@ The plant's RK4 step has 6.97× stability margin at its stiffest speed.
 
 ### 11.1 What this repository has
 
-**Built and tested** (307 tests):
+**Built and tested** (319 tests):
 - models, road
 - candidates, envelope, cost, grid search with fallback
 - the traffic check with the A/B/C margins
@@ -727,9 +727,10 @@ The plant's RK4 step has 6.97× stability margin at its stiffest speed.
 - the scene generator (§4) and the batch runner with its run files (§9.8)
 - the RSS fault judge against real drivers, computed inside every episode (§9.2)
 - the scene statistics from exiD (`tools/exid_scene_stats.py`) and their check against held-out recordings (`tools/scene_validation.py`)
+- arm D: the kinematic-bicycle NLP solved once per gap (§2), its deadline, its measured delay (§7) and its own margin (§6)
 
 **Missing**, in the order needed:
-1. Arm D, its own margin and its latency model
+1. ~~Arm D, its own margin and its latency model~~ — done (§2, §6, §7)
 2. ~~How the safety axis is scored~~ — decided: RSS against real drivers (§9.2)
 3. Statistics and figures
 
@@ -779,9 +780,9 @@ Questions the development run must answer before any of it is reused:
 |---|---|---|
 | 1 | ~~Scene generator~~ — done (§4, `src/sim/scene.py`) | owner |
 | 2 | ~~Batch runner + run files~~ — done (§9.8, `make batch`) | owner |
-| 3 | Arm D in this repository, plus D's own margin (§6) and a D latency model that counts solver work, with the first compiling call reported separately. Every numeric setting of the PR #1 prototype needs a source or goes (e.g. its D-only `safety_padding 0.15 m`) | owner; contributors write the proposal |
+| 3 | ~~Arm D in this repository, its own margin and a latency model that counts solver work~~ — done: `src/planner/nlp.py`, written anew rather than ported; no PR #1 setting carried over (its D-only `safety_padding` is gone). Solver building is logged apart from planning time (§9.8) | owner |
 | 3a | ~~RSS fault judge, scored against real drivers~~ — done (§9.2) | owner |
-| 4 | Design seeds 0–249 × 2 modes: A/B/C now (`make batch`), D once it lands; diagnostics §9.6 | contributors (committed commands) |
+| 4 | Design seeds 0–249 × 2 modes: A/B/C done (PR #6, at 778f870); D now (`make batch ARGS="... --arms D"`); diagnostics §9.6 | contributors (committed commands) |
 | 5 | ε sweep × latency off/on → the §9.5 figure | contributors |
 | 6 | Decide, with reasons, whether C's method changes (§12); declare it before the freeze | owner |
 | 7 | Freeze tag → held-out once → S1–S8 | owner |
@@ -799,9 +800,8 @@ Questions the development run must answer before any of it is reused:
     (Magdici & Althoff, ITSC 2016; Pek & Althoff, ITSC 2018);
   - paired non-inferiority tests for binary outcomes (Tango,
     *Stat. Med.* 1998).
-- **T4.** A proposal (`docs/proposals/`) for porting arm D: interface, the five
-  PR #1 modules it depends on that this repository does not have, and every
-  numeric setting with its source or "none".
+- ~~**T4.** A proposal for porting arm D~~ — no longer needed: arm D was
+  written in this repository (§2).
 
 ### 11.4 Later — only after the main conclusion
 
@@ -821,7 +821,10 @@ These stay out of every results table until §9.5 is answered.
 |---|---|
 | Margin applied over the whole 7 s horizon although the plan is replanned every 0.1 s | Possible over-caution far ahead (§6). Test with §9.6; if confirmed, decide before the freeze whether the margin applies only up to the point a plan can no longer be abandoned (fail-safe planning, T3). |
 | Margin outside the speeds it was fitted on (fallback braking) | Declare a policy before the freeze. |
-| D's latency model and D's margin | Not built (§11.3). |
+| D's latency model and D's margin | **Closed (2026-11-30):** measured (§6, §7). |
+| D's delay model has a tail | Relative error median 8.8%, p95 49.5% (§7): one plan in twenty may be charged up to about twice or half its time. Every plan's wall time is logged as well; report its p99 beside the counted delay. |
+| D's gaps that stall | A gap open at the end of the horizon but not on the way still spends its share of the 6 s deadline (24 of 40 design starts had one, §2). That is D's compute, charged when latency is on. A tighter necessary condition — the lane-change time the lateral limit allows — could screen more; not built. |
+| D's approximations | The time term is exact for a quintic at constant speed and about 0.01 off otherwise; the gap screen's braking side ignores the lane change's heading (decimetres). Both stated in `src/planner/nlp.py`. |
 | Latency of the traffic check | **Closed (2026-11-30):** the delay now counts it (`traffic_work`, its own measured factor). Idle, planning with traffic takes 10.9 ms median, 16.8 ms p99. The 73 ms median seen in a development batch was the machine's load, not the planner; the old fit left out about 4 ms a plan. |
 | Scene generator must keep the ego-free world crash-free | **Closed:** every scene is run without the ego for `t_max` and redrawn if it crashes (§4). |
 | Sensor noise level for the main comparison | **Closed:** `large`, declared 2026-11-30 (§9.4); the runner's default. |
