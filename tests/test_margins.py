@@ -52,4 +52,4 @@ def test_an_undeclared_epsilon_or_arm_is_refused():
     with pytest.raises(ValueError):
         margin("C", 0.07)
     with pytest.raises(ValueError):
-        margin("D")
+        margin("E")

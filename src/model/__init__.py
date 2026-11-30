@@ -2,7 +2,7 @@
 
 from .base import INTEGRATOR_ORDERS, VehicleModel
 from .dynamic_bicycle import DynamicBicycle
-from .kinematic_bicycle import KinematicBicycle
+from .kinematic_bicycle import KinematicBicycle, KinematicBicycleRates
 from .params import REFERENCE_CAR, VehicleParams
 from .point_mass import PointMass
 
@@ -11,6 +11,7 @@ __all__ = [
     "VehicleModel",
     "PointMass",
     "KinematicBicycle",
+    "KinematicBicycleRates",
     "DynamicBicycle",
     "VehicleParams",
     "REFERENCE_CAR",

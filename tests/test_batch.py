@@ -35,8 +35,8 @@ def test_seeds_run_only_where_the_manifest_lets_them():
 
 
 def test_an_episode_refuses_what_it_cannot_run():
-    with pytest.raises(NotImplementedError, match="arm D"):
-        Episode(seed=0, arm="D", mode="reactive")
+    with pytest.raises(ValueError, match="arm"):
+        Episode(seed=0, arm="E", mode="reactive")
     with pytest.raises(ValueError, match="epsilon"):
         Episode(seed=0, arm="C", mode="reactive", epsilon=0.07)
     with pytest.raises(ValueError, match="mode"):

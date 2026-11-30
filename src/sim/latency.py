@@ -56,6 +56,13 @@ SECONDS_FIXED = 3.786e-3
 SECONDS_PER_WORK_UNIT = 3.824e-7
 SECONDS_PER_TRAFFIC_UNIT: float | None = 5.570e-8
 
+# Arm D (planner/nlp.py): work is IPOPT iterations, traffic work iterations x
+# the cars in the NLP. Measured the same way, `tools/latency_calibrate.py --arm D`.
+# Not measured yet: until it is, an arm-D run with latency refuses to start.
+ARM_D_SECONDS_FIXED: float | None = None
+ARM_D_SECONDS_PER_ITERATION: float | None = None
+ARM_D_SECONDS_PER_CAR_ITERATION: float | None = None
+
 
 @dataclass(frozen=True)
 class LatencyModel:
@@ -78,6 +85,19 @@ class LatencyModel:
                                "tools/latency_calibrate.py on the idle reference machine")
         return (self.seconds_fixed + float(work_units) * self.seconds_per_unit
                 + float(traffic_work) * (self.seconds_per_traffic_unit or 0.0))
+
+    @classmethod
+    def arm_d(cls, mode: str = "work") -> "LatencyModel":
+        """Arm D's delay: the same rule with D's own measured factors."""
+        if mode == "zero":
+            return cls(mode="zero")
+        if None in (ARM_D_SECONDS_FIXED, ARM_D_SECONDS_PER_ITERATION,
+                    ARM_D_SECONDS_PER_CAR_ITERATION):
+            raise RuntimeError("arm D's delay is not calibrated yet: run "
+                               "tools/latency_calibrate.py --arm D on the idle reference machine")
+        return cls(mode=mode, seconds_fixed=ARM_D_SECONDS_FIXED,
+                   seconds_per_unit=ARM_D_SECONDS_PER_ITERATION,
+                   seconds_per_traffic_unit=ARM_D_SECONDS_PER_CAR_ITERATION)
 
     def ticks(self, work_units: int, tick: float, traffic_work: int = 0) -> int:
         """Plant ticks until the plan is available. Never zero unless mode='zero'."""

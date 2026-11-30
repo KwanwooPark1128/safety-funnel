@@ -137,6 +137,10 @@ class LoopConfig:
     grid: CandidateGrid = field(default_factory=CandidateGrid)
     # The arm: zero is A; B and C are built in src/funnel/ (planner/conflict.py).
     margin: MarginProfile = field(default_factory=MarginProfile.zero)
+    # Which planner: None is the grid search (planner/search.py); arm D passes a
+    # factory for a planner with the same plan() call (planner/nlp.py). A
+    # factory, because D keeps warm starts: each run gets a fresh one.
+    planner: object = None
 
     def ratios(self) -> tuple[int, int]:
         track = self.plant_hz / self.tracker_hz
@@ -262,16 +266,18 @@ def run(road: MergeRoad, start: Start, cfg: LoopConfig = LoopConfig(),
     sensor = Sensor(cfg.noise, cfg.seed, dt_track)
     speed_ctl = SpeedController(p, cfg.speed)
     envelope = Envelope(p, road)
+    planner = plan if cfg.planner is None else cfg.planner().plan
 
     def make_plan(rs: RoadState, acc0: float, carry=None):
         # The planner sees the cars as they are now (fleet.observe: position,
         # speed, size -- never a driver's parameters) and predicts them itself.
         actors = traffic.observe() if traffic is not None else ()
         t_wall = time.perf_counter()
-        pl = plan(road, s0=rs.s, d0=rs.d, v0=rs.v, acc0=acc0, v_ref=v_ref, dd0=rs.dd,
-                  ddd0=rs.ddd, envelope=envelope, grid=cfg.grid, params=p, carry=carry,
-                  actors=actors, margin=cfg.margin)
-        return pl, time.perf_counter() - t_wall
+        pl = planner(road, s0=rs.s, d0=rs.d, v0=rs.v, acc0=acc0, v_ref=v_ref, dd0=rs.dd,
+                     ddd0=rs.ddd, envelope=envelope, grid=cfg.grid, params=p, carry=carry,
+                     actors=actors, margin=cfg.margin)
+        # Building a solver is set-up, not planning: logged apart (planner/nlp.py).
+        return pl, time.perf_counter() - t_wall - getattr(pl.diagnostics, "build_wall_s", 0.0)
 
     plans: list[dict] = []
 

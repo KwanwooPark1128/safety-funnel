@@ -10,6 +10,7 @@ planned once to warm up and then timed `--repeats` times; the per-state median
 wall time is divided by the state's work units.
 
     python tools/latency_calibrate.py [--repeats 7] [--scenes 40]
+    python tools/latency_calibrate.py --arm D [--repeats 3] [--scenes 40]
 """
 from __future__ import annotations
 
@@ -27,17 +28,75 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.planner.candidates import CandidateGrid  # noqa: E402
 from src.planner.envelope import Envelope  # noqa: E402
 from src.funnel.margins import margin  # noqa: E402
+from src.planner.nlp import NlpPlanner  # noqa: E402
 from src.planner.search import plan  # noqa: E402
 from src.road import MergeRoad  # noqa: E402
+from src.sim.loop import LoopConfig  # noqa: E402
 from src.sim.scene import generate  # noqa: E402
 from src.model.params import REFERENCE_CAR as P  # noqa: E402
+
+
+def fit(rows: list) -> None:
+    """Least squares delay = fixed + work * a + traffic_work * b; print it and its residual."""
+    r = np.array(rows, dtype=float)
+    A = np.c_[np.ones(len(r)), r[:, 0], r[:, 1]]
+    coef, *_ = np.linalg.lstsq(A, r[:, 2], rcond=None)
+    resid = r[:, 2] - A @ coef
+    alone, with_cars = r[:, 1] == 0, r[:, 1] > 0
+    print(f"fit       {coef[0] * 1e3:.3f} ms + {coef[1]:.3e} s/unit + {coef[2]:.3e} s/traffic unit")
+    for name, sel in (("no traffic", alone), ("traffic", with_cars)):
+        if sel.any():
+            print(f"residual  {name:10s} p95 {1e3 * np.percentile(np.abs(resid[sel]), 95):.2f} ms"
+                  f"   wall median {1e3 * np.median(r[sel, 2]):.1f} ms, p99 "
+                  f"{1e3 * np.percentile(r[sel, 3], 99):.1f} ms")
+    print(f"machine   {platform.processor() or platform.machine()} | {platform.platform()}")
+    print(f"python    {platform.python_version()}")
+    print(f"states    {int(alone.sum())} without traffic, {int(with_cars.sum())} with; work units "
+          f"{int(r[:, 0].min())}-{int(r[:, 0].max())}")
+
+
+def main_d(a) -> int:
+    """Arm D: work is IPOPT iterations, traffic work iterations x the cars in the NLP.
+
+    One horizon, the one the comparison uses: the node count is fixed by it,
+    so iterations are the only thing that varies the solve. Every repeat
+    plans with a fresh planner, so it repeats the same iterations; the first
+    call of each state builds the solvers it needs, which is set-up, not
+    planning, and is not timed."""
+    road = MergeRoad()
+    node_dt = 1.0 / LoopConfig().planner_hz
+    states = [dict(s0=s0, d0=d0, v0=v, acc0=0.0, v_ref=v, actors=(), margin=margin("A"))
+              for s0 in (20.0, 80.0, 140.0, 200.0) for v in (14.0, 18.0, 22.0, 26.0)
+              for d0 in (road.dropping.d_center, 0.0)]
+    for seed in range(a.scenes):
+        sc = generate(seed, road)
+        states.append(dict(s0=sc.start.s0, d0=sc.start.d0, v0=sc.start.v0, acc0=0.0,
+                           v_ref=sc.start.v_ref, actors=sc.fleet(road, "reactive").observe(),
+                           margin=margin("C")))
+    rows = []
+    for kw in states:
+        NlpPlanner(node_dt).plan(road, **kw)
+        times = []
+        for _ in range(a.repeats):
+            t0 = time.perf_counter()
+            pl = NlpPlanner(node_dt).plan(road, **kw)
+            times.append(time.perf_counter() - t0)
+        rows.append((pl.diagnostics.work_units, pl.diagnostics.traffic_work,
+                     float(np.median(times)), max(times)))
+    fit(rows)
+    print("\nFreeze the fit into src/sim/latency.py (ARM_D_*) and config/constants.md.")
+    return 0
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--repeats", type=int, default=7)
     ap.add_argument("--scenes", type=int, default=40, help="design seeds whose starts are timed")
+    ap.add_argument("--arm", default="grid", choices=("grid", "D"),
+                    help="the grid search of arms A-C, or arm D's NLP")
     a = ap.parse_args()
+    if a.arm == "D":
+        return main_d(a)
 
     road = MergeRoad()
     env = Envelope(P, road)

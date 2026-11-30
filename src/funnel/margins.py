@@ -1,10 +1,12 @@
-"""The three arms' margins, read from config/margins.yaml (tools/margin_budget.py).
+"""The arms' margins, read from config/margins.yaml (tools/margin_budget.py).
 
   A  zero
   B  one longitudinal constant: own tracking and other cars' prediction error,
      each pooled over the whole 7 s horizon at its 1 - eps/2 quantile
   C  the same two sources, but per look-ahead tau: small for the next second,
      metres for the end of the plan
+  D  C's rule with arm D's own tracking error (its plans followed by the same
+     plant and tracker); the prediction part is C's
 
 B and C share the lateral margin (own tracking only; traffic keeps lane), so
 the B-C comparison asks one thing: does a margin that grows with look-ahead
@@ -24,7 +26,7 @@ import yaml
 from ..planner.conflict import MarginProfile
 
 CONFIG = Path(__file__).resolve().parents[2] / "config" / "margins.yaml"
-ARMS = ("A", "B", "C")
+ARMS = ("A", "B", "C", "D")
 
 
 @lru_cache(maxsize=1)

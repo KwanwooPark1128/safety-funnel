@@ -24,7 +24,7 @@ probability at most epsilon.
               the held-out ones appear only for comparison, and to test the
               margin once its method is frozen.
 
-Writes config/margins.yaml: arms B and C at every epsilon (src/funnel/margins.py).
+Writes config/margins.yaml: arms B, C and D at every epsilon (src/funnel/margins.py).
 
 Compared with what real drivers accepted: config/exid_merge.yaml, accepted_gap.
 
@@ -49,6 +49,8 @@ from exid_extract import git_head  # noqa: E402
 from src.funnel.characterise import track_plan  # noqa: E402
 from src.model.params import REFERENCE_CAR  # noqa: E402
 from src.planner.candidates import Candidate, CandidateGrid, make_path, make_speed  # noqa: E402
+from src.planner.nlp import NlpPlanner  # noqa: E402
+from src.sim.loop import LoopConfig  # noqa: E402
 from src.road import MergeRoad  # noqa: E402
 from src.sim.plant import STEERING_COSTLEY_2017  # noqa: E402
 from src.sim.sensor import NOISE_LEVELS  # noqa: E402
@@ -89,13 +91,44 @@ def tracking(actuator: dict, pool: Pool) -> tuple[np.ndarray, np.ndarray]:
     return np.array([o[0] for o in out]), np.array([o[1] for o in out])
 
 
-def margins(lon_trk: np.ndarray, lat_trk: np.ndarray, cal: dict) -> dict:
-    """Arms B and C at every epsilon, on the 0.5 s look-ahead grid.
+def one_d(args):
+    """Arm D's own plan from the same start, followed to its end the same way.
+
+    D chooses its lane change itself, so where the grid contributes one plan
+    per rung, D contributes the one it would drive."""
+    actuator, v, dv, noise, seed = args
+    road = MergeRoad()
+    p = replace(REFERENCE_CAR, **actuator)
+    pl = NlpPlanner(node_dt=1.0 / LoopConfig().planner_hz).plan(
+        road, s0=40.0, d0=road.dropping.d_center, v0=v, acc0=0.0, v_ref=v + dv)
+    if pl.is_fallback:
+        raise RuntimeError(f"arm D found no plan from {v} m/s, offset {dv}")
+    dev = track_plan(road, pl.trajectory, NOISE_LEVELS[noise], seed, p=p)
+    idx = [int(np.argmin(np.abs(dev.t - tau))) for tau in CAL_TAUS]
+    return np.abs(dev.e_lon[idx]), np.abs(dev.e_lat[idx])
+
+
+def tracking_d(actuator: dict, pool: Pool) -> tuple[np.ndarray, np.ndarray]:
+    jobs = [(actuator, v, dv, noise, seed)
+            for noise, level in NOISE_LEVELS.items()
+            for seed in (range(1) if level.is_zero else range(SEEDS))
+            for v in SPEEDS for dv in OFFSETS]
+    out = pool.map(one_d, jobs)
+    return np.array([o[0] for o in out]), np.array([o[1] for o in out])
+
+
+def margins(lon_trk: np.ndarray, lat_trk: np.ndarray, cal: dict,
+            lon_d: np.ndarray, lat_d: np.ndarray) -> dict:
+    """Arms B, C and D at every epsilon, on the 0.5 s look-ahead grid.
 
     C: at each tau, each source at its 1 - eps/2 quantile, summed (lon) or alone (lat).
     B: the same, but each source pooled over the whole horizon -- one number
        with the same data and the same eps, blind only to look-ahead. Its lat
        is C's: B and C differ in the longitudinal margin and nowhere else.
+    D: C's rule with D's own tracking error, its plans followed by the same
+       plant and tracker (DESIGN.md section 6: both sides get one). The
+       prediction part is the same; the difference between C's and D's
+       tracking parts is the model error, in metres.
     tau = 0 is a knot at zero: a plan starts where the car is, and a car's
     position now is not a prediction.
     """
@@ -109,6 +142,8 @@ def margins(lon_trk: np.ndarray, lat_trk: np.ndarray, cal: dict) -> dict:
         lat = np.percentile(lat_trk, q, axis=0)
         trk_pooled = float(np.percentile(lon_trk, q))
         pred_pooled = float(cal["pooled_over_tau"][key])
+        d_trk_lon = np.percentile(lon_d, q, axis=0)
+        d_lat = np.percentile(lat_d, q, axis=0)
 
         def r(xs):
             return [0.0] + [round(float(x), 3) for x in xs]
@@ -116,10 +151,12 @@ def margins(lon_trk: np.ndarray, lat_trk: np.ndarray, cal: dict) -> dict:
         out[eps] = {
             "C": {"lon": r(c_lon), "lat": r(lat)},
             "B": {"lon": round(trk_pooled + pred_pooled, 3), "lat": r(lat)},
+            "D": {"lon": r(d_trk_lon + pred_tau), "lat": r(d_lat)},
             # Each source on its own, for testing each against held-out data.
             "parts": {"tracking_lon": r(trk_lon), "prediction": r(pred_tau),
                       "tracking_lat": r(lat), "tracking_lon_pooled": round(trk_pooled, 3),
-                      "prediction_pooled": round(pred_pooled, 3)},
+                      "prediction_pooled": round(pred_pooled, 3),
+                      "tracking_lon_d": r(d_trk_lon), "tracking_lat_d": r(d_lat)},
         }
     return out
 
@@ -139,8 +176,10 @@ def main() -> int:
 
     with Pool(6) as pool:
         track = {name: tracking(act, pool) for name, act in ACTUATORS.items()}
+        track_d = {name: tracking_d(act, pool) for name, act in ACTUATORS.items()}
     lon_trk, lat_trk = track[next(iter(ACTUATORS))]
-    arms = margins(lon_trk, lat_trk, cal)
+    lon_d, lat_d = track_d[next(iter(ACTUATORS))]
+    arms = margins(lon_trk, lat_trk, cal, lon_d, lat_d)
 
     def held_out(name, tau, eps):
         return pred["error_quantiles_m"][name][f"{tau}s"][f"p{100 - 50 * eps:g}"]
@@ -151,17 +190,22 @@ def main() -> int:
                   f"Arm B, one constant: **{arms[eps]['B']['lon']:.2f} m** longitudinal "
                   "(both sources pooled over the 7 s horizon), lateral as C.", "",
                   "| tau [s] | tracking lon / lat | prediction CV, training | "
-                  "prediction CV / IDM, held-out | **C lon** | **C = B lat** |",
-                  "|---|---|---|---|---|---|"]
+                  "prediction CV / IDM, held-out | **C lon** | **C = B lat** "
+                  "| D's tracking lon / lat | **D lon** | **D lat** |",
+                  "|---|---|---|---|---|---|---|---|---|"]
         for tau in TAUS:
             i = CAL_TAUS.index(float(tau))
             t_lon = float(np.percentile(lon_trk[:, i], q))
             t_lat = float(np.percentile(lat_trk[:, i], q))
+            d_lon = float(np.percentile(lon_d[:, i], q))
+            d_lat = float(np.percentile(lat_d[:, i], q))
             cv_cal = cal["abs_error_quantiles_m"][f"p{q:g}"][i]
             lines.append(f"| {tau} | {t_lon:.2f} / {t_lat:.2f} | {cv_cal:.2f} | "
                          f"{held_out('cv', tau, eps):.2f} / {held_out('idm', tau, eps):.2f} | "
                          f"**{arms[eps]['C']['lon'][i + 1]:.2f}** | "
-                         f"**{arms[eps]['C']['lat'][i + 1]:.2f}** |")
+                         f"**{arms[eps]['C']['lat'][i + 1]:.2f}** | "
+                         f"{d_lon:.2f} / {d_lat:.2f} | **{arms[eps]['D']['lon'][i + 1]:.2f}** | "
+                         f"**{arms[eps]['D']['lat'][i + 1]:.2f}** |")
         lines.append("")
 
     doc = {
@@ -170,11 +214,15 @@ def main() -> int:
         "code_commit": git_head(),
         "rule": "each source at its 1 - eps/2 quantile (union bound); lon = own tracking "
                 "+ constant-velocity prediction of other cars, lat = own tracking; "
-                "C per look-ahead tau, B pooled over the horizon (lat as C); A is zero",
+                "C per look-ahead tau, B pooled over the horizon (lat as C); A is zero; "
+                "D as C with arm D's own tracking error",
         "sources": {
             "tracking": "plans followed to their end (src/funnel/characterise.py): exiD entry "
                         "speed p5/p50/p95 x every lane-change rung x speed offset p25/p50/p75 x "
                         f"noise none/small/large ({SEEDS} seeds), steering actuator Costley 2017",
+            "tracking_d": "arm D's own plan (src/planner/nlp.py) from each of the same starts, "
+                          "followed the same way: entry speed p5/p50/p95 x reference speed "
+                          "offset p25/p50/p75 x the same noise levels and seeds",
             "prediction": "config/prediction_error.yaml, calibration: training recordings",
         },
         "tau_s": [0.0] + list(CAL_TAUS),

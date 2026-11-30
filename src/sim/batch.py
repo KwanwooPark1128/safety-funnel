@@ -22,8 +22,8 @@ applies is counted work (sim/latency.py) -- so they are indicative only.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
-from functools import lru_cache
+from dataclasses import asdict, dataclass, replace
+from functools import lru_cache, partial
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +31,7 @@ import yaml
 
 from ..eval.rss import assess
 from ..funnel.margins import ARMS, epsilons, margin
+from ..planner.nlp import NlpPlanner
 from ..road.road import MergeRoad
 from ..traffic.fleet import MODES
 from .latency import LatencyModel
@@ -87,8 +88,6 @@ class Episode:
     noise: str = "large"   # the declared condition (DESIGN.md section 9.4)
 
     def __post_init__(self) -> None:
-        if self.arm == "D":
-            raise NotImplementedError("arm D is not in this repository yet (DESIGN.md section 11.3)")
         if self.arm not in ARMS:
             raise ValueError(f"arm must be one of {ARMS}, got {self.arm!r}")
         if self.mode not in MODES:
@@ -107,6 +106,10 @@ def run_episode(ep: Episode, road: MergeRoad | None = None) -> dict:
     scene = generate(ep.seed, road)
     cfg = LoopConfig(noise=NOISE_LEVELS[ep.noise], latency=LatencyModel(mode=ep.latency),
                      seed=ep.seed, margin=margin(ep.arm, ep.epsilon))
+    if ep.arm == "D":
+        # Its own planner, delay model and margin; everything else as A-C.
+        cfg = replace(cfg, planner=partial(NlpPlanner, 1.0 / cfg.planner_hz),
+                      latency=LatencyModel.arm_d(ep.latency))
     log = run(road, scene.start, cfg, traffic=scene.fleet(road, ep.mode))
     wall = 1e3 * np.array([pl["wall_s"] for pl in log.plans])
     work = np.array([pl["work_units"] for pl in log.plans])

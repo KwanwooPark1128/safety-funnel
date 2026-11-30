@@ -1,7 +1,7 @@
 """Run a batch of closed-loop episodes and write it where the analysis reads it.
 
     python tools/run_batch.py --name design-abc --seeds 0-249
-        [--arms A B C] [--modes reactive non_reactive] [--epsilon 0.05]
+        [--arms A B C | D] [--modes reactive non_reactive] [--epsilon 0.05]
         [--latency work] [--noise none] [--jobs N] [--out DIR] [--force]
 
 writes results/runs/<name>/ (or --out):
@@ -127,7 +127,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--name", required=True)
     ap.add_argument("--seeds", required=True, help="e.g. 0-249 or 0-9,20-29")
-    ap.add_argument("--arms", nargs="+", default=list(ARMS))
+    # A, B and C unless asked: arm D is far slower and runs as its own batch.
+    ap.add_argument("--arms", nargs="+", default=["A", "B", "C"], choices=ARMS)
     ap.add_argument("--modes", nargs="+", default=list(MODES), choices=MODES)
     ap.add_argument("--epsilon", type=float, default=0.05)
     ap.add_argument("--latency", default="work", choices=LATENCY_MODES)
