@@ -338,15 +338,24 @@ from the TRAINING exiD recordings. Longitudinal margin at ε = 0.05:
 | look-ahead τ | 1 s | 2 s | 3 s | 4 s | 5 s | 7 s |
 |---|---|---|---|---|---|---|
 | **C** | 0.61 m | 2.39 m | 4.81 m | 7.99 m | 11.86 m | 21.55 m |
-| of which own tracking | 0.09 | 0.39 | 0.46 | 0.48 | 0.47 | — |
+| of which own tracking | 0.09 | 0.39 | 0.46 | 0.48 | 0.47 | 0.41 |
 | **B** (one constant, pooled over 7 s) | 11.47 m | | | | | |
+| **D** | 0.52 m | 2.01 m | 4.36 m | 7.53 m | 11.43 m | 21.16 m |
+| of which D's own tracking | 0.00 | 0.01 | 0.02 | 0.03 | 0.03 | 0.03 |
 
 - **Lateral margin.** Own tracking only (traffic keeps its lane), shared by B
   and C. So B vs C asks exactly one question: a constant longitudinal margin
   against one that grows with look-ahead.
 - **D's margin.** D is not identical to the plant either, so its margin is
-  measured by the same procedure. The difference between C's and D's maps is
-  itself a result: the model error, in metres.
+  measured by the same procedure: its own plans, from the same speeds, offsets,
+  noise levels and seeds, followed by the same plant and tracker; the
+  prediction part is C's. The difference between C's and D's maps is itself a
+  result, the model error in metres: the plant follows D's plans to 0.03 m
+  longitudinally against C's 0.4–0.5 m, and laterally to 0.12 against 0.44 m
+  at 1 s. Yet D's margin is only 0.1–0.4 m smaller, because the prediction of
+  other cars is most of it. One caveat: D plans its own one lane change, the
+  grid also brisk 2.5 s rungs, so the gap mixes the model with the manoeuvres
+  each arm chooses.
 - **What it mostly measures.** Beyond 3 s, more than 90% of the margin is the
   prediction of other cars, not the ego's own dynamics. The ego's own error is
   decimetres (§10).
