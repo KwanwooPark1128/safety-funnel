@@ -29,8 +29,13 @@ from datetime import datetime, timezone
 from multiprocessing import Pool
 from pathlib import Path
 
-import casadi
-import numpy as np
+# One planner, one core, set before NumPy, SciPy or CasADi load OpenBLAS
+# (config/constants.md, section 5b): threaded, an arm-D plan ran 3.6x slower
+# on 13.5 cores, and its iteration counts -- its delay -- need not repeat.
+os.environ["OPENBLAS_NUM_THREADS"] = os.environ["OMP_NUM_THREADS"] = "1"
+
+import casadi  # noqa: E402
+import numpy as np  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -74,7 +79,7 @@ def provenance(args: argparse.Namespace, argv: list[str], seeds: list[int], spli
                           for f in CONFIG_FILES},
         # Arm D's iteration counts, and so its delay, depend on the CasADi / IPOPT build.
         "python": platform.python_version(), "numpy": np.__version__,
-        "casadi": casadi.__version__,
+        "casadi": casadi.__version__, "blas_threads": os.environ["OPENBLAS_NUM_THREADS"],
         "platform": platform.platform(), "jobs": args.jobs,
         "started": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }

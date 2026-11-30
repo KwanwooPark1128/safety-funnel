@@ -15,6 +15,13 @@ PIP  := $(VENV)/bin/pip
 # up in the editor. Nothing here imports often enough for the cache to matter.
 export PYTHONDONTWRITEBYTECODE := 1
 
+# One planner, one core. OpenBLAS (inside NumPy, SciPy and CasADi) otherwise
+# starts a thread per core on every larger factorisation: an arm-D plan took
+# 2.52 s on 13.5 cores against 0.71 s on one, and threaded sums need not repeat
+# bit for bit, while arm D's delay is its iteration count. The tools also set it.
+export OPENBLAS_NUM_THREADS := 1
+export OMP_NUM_THREADS := 1
+
 .DEFAULT_GOAL := help
 .PHONY: help venv test test-v gate lint clean reproduce probe sweep tracking latency exid \
         horizon margin prediction batch scenes scene-check
@@ -29,7 +36,7 @@ help:
 	@echo "make horizon   - what a 4-8 s planning horizon costs and changes"
 	@echo "make margin    - margin budget: own tracking + prediction of other cars"
 	@echo "make batch ARGS=\"--name N --seeds 0-249\" - closed-loop runs -> results/runs/N/"
-	@echo "make latency   - re-measure seconds per planner work unit (idle machine)"
+	@echo "make latency   - re-measure seconds per planner work unit (idle machine; ARGS=\"--arm D\" for arm D)"
 	@echo "make exid EXID_ROOT=/path/to/exiD - regenerate config/ from the dataset"
 	@echo "make prediction EXID_ROOT=... - prediction error of mainline cars, held out"
 	@echo "make scenes EXID_ROOT=... - what merging cars meet + real drivers' RSS -> config/exid_scenes.yaml"
@@ -80,7 +87,7 @@ tracking: venv
 	$(PY) tools/tracking_error_probe.py $(ARGS)
 
 latency: venv
-	$(PY) tools/latency_calibrate.py
+	$(PY) tools/latency_calibrate.py $(ARGS)
 
 horizon: venv
 	$(PY) tools/horizon_sweep.py

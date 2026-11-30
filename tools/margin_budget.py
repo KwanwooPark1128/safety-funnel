@@ -33,13 +33,18 @@ Compared with what real drivers accepted: config/exid_merge.yaml, accepted_gap.
 from __future__ import annotations
 
 import datetime as dt
+import os
 import sys
 from dataclasses import replace
 from multiprocessing import Pool
 from pathlib import Path
 
-import numpy as np
-import yaml
+# One planner, one core, as every run (tools/run_batch.py): set before NumPy,
+# SciPy or CasADi load OpenBLAS (config/constants.md, section 5b).
+os.environ["OPENBLAS_NUM_THREADS"] = os.environ["OMP_NUM_THREADS"] = "1"
+
+import numpy as np  # noqa: E402
+import yaml  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))

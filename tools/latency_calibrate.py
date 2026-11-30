@@ -15,13 +15,18 @@ wall time is divided by the state's work units.
 from __future__ import annotations
 
 import argparse
+import os
 import platform
 import sys
 import time
 from dataclasses import replace
 from pathlib import Path
 
-import numpy as np
+# One planner, one core, as every run (tools/run_batch.py): set before NumPy,
+# SciPy or CasADi load OpenBLAS (config/constants.md, section 5b).
+os.environ["OPENBLAS_NUM_THREADS"] = os.environ["OMP_NUM_THREADS"] = "1"
+
+import numpy as np  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 

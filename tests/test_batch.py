@@ -63,6 +63,7 @@ def test_a_run_writes_its_provenance_and_one_row_per_episode(tmp_path):
     assert prov["command"].startswith("python tools/run_batch.py --name test")
     assert set(prov["config_sha256"]) >= {"config/margins.yaml", "scenarios/manifest.yaml"}
     assert prov["numpy"] and prov["casadi"]               # the solver build arm D depends on
+    assert prov["blas_threads"] == "1"                   # one planner, one core
 
     rows = (out / "episodes.jsonl").read_text().splitlines()
     assert len(rows) == 1
