@@ -10,8 +10,8 @@ search and nothing else (DESIGN.md section 2):
                completes -- becomes twice the time spent away from the target
                lane, normalised: equal to it for a quintic lane change, whose
                lateral offset averages exactly half its width when driven at
-               constant speed (and to within a hundredth of the horizon on the
-               grid's rungs otherwise). The options are
+               constant speed (and about a hundredth of the horizon off when the
+               speed changes). The options are
                then ranked by cost.evaluate itself, as the grid ranks its own.
   constraints  the envelope's six (planner/envelope.py) as NLP constraints at
                every node, and the traffic check's: the body grown by the arm's
@@ -35,10 +35,19 @@ tan(delta)/L, and `kappa_rate` its rate: what the envelope's curvature and
 steering-rate limits bound, and what the tracker's feed-forward steers by.
 Straight roads only: the NLP is written in road coordinates.
 
-The NLP is the one non-smooth thing here: "clear of a car" is "far enough ahead
-or behind, OR far enough to the side", written max(lon, lat) >= 0, as is "past
-the drop, inside the through lanes". IPOPT is handed it as is; a solve that
-fails is counted, never retried with something else.
+Which way round, decided outside the solver. "Clear of a car" is "far enough
+ahead or behind, OR to the side"; "past the drop" is "inside the through lanes".
+A local optimiser cannot choose between such branches: started on the wrong
+one it neither converges nor proves the problem infeasible, and runs to its
+iteration limit. Handed both at once, 16 of the starts of design seeds 0-39 did
+so on some option (3000 iterations, about 14 s). So each option is solved once
+per way of passing the cars -- per gap of the target lane (_gaps) -- and the
+cheapest survivor is kept: the local planners per homotopy class of de Groot et
+al., "Topology-Driven Parallel Trajectory Optimization in Dynamic
+Environments", IEEE T-RO 2024. What is left is "beside, OR in line": the switch
+from the side to one fixed end of a car as the ego moves over, and from before
+the drop to inside the through lanes. A solve that fails is counted, never
+retried with something else.
 """
 from __future__ import annotations
 
@@ -62,7 +71,8 @@ from .search import TRAFFIC, Diagnostics, Plan, fallback_plan
 NP = SimpleNamespace(atan=np.arctan, tan=np.tan, cos=np.cos, sin=np.sin, abs=np.abs)
 CA = SimpleNamespace(atan=ca.atan, tan=ca.tan, cos=ca.cos, sin=ca.sin, abs=ca.fabs)
 SOLVER = "solver"          # rejection reason: IPOPT did not converge
-N_ACTOR = 5                # per car: s, v, length, lane centre, width
+GAP = "gap_closed"         # rejection reason: the gap cannot hold the ego at the end
+N_ACTOR = 7                # per car: s, v, length, lane centre, width, end, side
 # IPOPT's documented default for constr_viol_tol, the constraint violation a
 # converged solution may still carry (IPOPT options reference). Inequalities
 # are held this far inside their bounds (see _Solver).
@@ -172,10 +182,44 @@ class NlpDiagnostics(Diagnostics):
 
 
 # --------------------------------------------------------------------------- #
-class _Solver:
-    """One NLP for N nodes and n cars; everything that varies is a parameter."""
+class _IterationLimit(ca.Callback):
+    """Stops IPOPT once `limit` iterations are done (None: IPOPT's own limit).
+    Set per solve: a CasADi solver's options are fixed when it is built, and the
+    limit depends on how many solves share the plan's time (NlpPlanner)."""
 
-    def __init__(self, n: int, n_cars: int, sub: int, p: VehicleParams):
+    def __init__(self, nx: int, ng: int, npar: int):
+        ca.Callback.__init__(self)
+        self.sizes = {"f": 1, "x": nx, "lam_x": nx, "g": ng, "lam_g": ng, "p": npar,
+                      "lam_p": npar}
+        self.limit, self.calls = None, 0
+        self.construct("arm_d_iteration_limit", {})
+
+    def get_n_in(self):
+        return ca.nlpsol_n_out()
+
+    def get_n_out(self):
+        return 1
+
+    def get_name_in(self, i):
+        return ca.nlpsol_out(i)
+
+    def get_name_out(self, i):
+        return "stop"
+
+    def get_sparsity_in(self, i):
+        return ca.Sparsity.dense(self.sizes[ca.nlpsol_out(i)], 1)
+
+    def eval(self, arg):
+        # Called once before the first iteration and once after each.
+        self.calls += 1
+        return [1 if self.limit is not None and self.calls > self.limit else 0]
+
+
+class _Solver:
+    """One NLP for N nodes and n cars; everything that varies is a parameter.
+    `stays`: the option ends in the lane that ends."""
+
+    def __init__(self, n: int, n_cars: int, sub: int, p: VehicleParams, stays: bool):
         self.n, self.n_cars, self.sub = n, n_cars, sub
         F = KinematicBicycleRates(p).discretiser("rk4")
         nx, nu = 6, 2
@@ -260,7 +304,9 @@ class _Solver:
             drop_ok.append((drop - c["s"], (c["d"] - c["half"]) - right1))
             # Clear of a car on either lane axis -- the two lane-aligned separating
             # axes of planner/conflict.py's test, with the ego's rectangle grown
-            # by the margin as there. Apart on one of them is apart.
+            # by the margin as there. Apart on one of them is apart: at the end
+            # of the car this solve keeps to (+1 ahead of the ego, -1 behind),
+            # or on the side it keeps to (+1: the car's lane is to the left).
             t_k = k * h
             fore, aft, half_w = body_extents(p)
             cpsi, spsi = ca.cos(X[2, k]), ca.fabs(ca.sin(X[2, k]))
@@ -272,8 +318,8 @@ class _Solver:
                 dx = cars[0, j] + cars[1, j] * t_k - ex
                 dy = cars[3, j] - ey
                 hl, hw = 0.5 * cars[2, j], 0.5 * cars[4, j]
-                row.append((ca.fmax(dx, -dx) - (hl + h_len * cpsi + h_wid * spsi),
-                            ca.fmax(dy, -dy) - (hw + h_len * spsi + h_wid * cpsi)))
+                row.append((cars[5, j] * dx - (hl + h_len * cpsi + h_wid * spsi),
+                            cars[6, j] * dy - (hw + h_len * spsi + h_wid * cpsi)))
             clear.append(row)
         # Over each interval, not just at its nodes: clear ahead-or-behind at both
         # ends, or clear to the side at both ends. Clear ahead at one node and to
@@ -282,7 +328,12 @@ class _Solver:
         # conflicts() on the dense samples checks that anyway.)
         for k in range(n):
             a, b = drop_ok[k], drop_ok[k + 1]
-            keep(ca.fmax(b[0], ca.fmin(a[1], b[1])), 0.0, inf)   # before the drop, or inside
+            if stays:
+                # Ending in the lane that ends, never reversing: before the drop
+                # throughout. The other branch cannot be the one that holds.
+                keep(b[0], 0.0, inf)
+            else:
+                keep(ca.fmax(b[0], ca.fmin(a[1], b[1])), 0.0, inf)   # before, or inside
             for j in range(n_cars):
                 (lon_a, lat_a), (lon_b, lat_b) = clear[k][j], clear[k + 1][j]
                 keep(ca.fmax(ca.fmin(lon_a, lon_b), ca.fmin(lat_a, lat_b)), 0.0, inf)
@@ -308,9 +359,11 @@ class _Solver:
         self.lbg = np.concatenate([np.atleast_1d(np.asarray(b, dtype=float)) for b in lbg])
         self.ubg = np.concatenate([np.atleast_1d(np.asarray(b, dtype=float)) for b in ubg])
         self.nz, self.npar = nz, npar
+        self.limit = _IterationLimit(nz, self.lbg.size, npar)
         self.solver = ca.nlpsol("arm_d", "ipopt",
                                 {"x": z, "p": q, "f": cost, "g": ca.vertcat(*g)},
                                 {"expand": True, "print_time": False,
+                                 "iteration_callback": self.limit,
                                  "ipopt": {"print_level": 0, "sb": "yes"}})
         # The dense trajectory the checks read: the same discretiser, `sub`
         # steps per interval, from each node with that interval's inputs.
@@ -323,7 +376,8 @@ class _Solver:
                 xs.append(x)
         self.dense = ca.Function("arm_d_dense", [z, hh], [ca.horzcat(*xs)]).expand()
 
-    def solve(self, z0: np.ndarray, q: np.ndarray):
+    def solve(self, z0: np.ndarray, q: np.ndarray, max_iter: int | None = None):
+        self.limit.limit, self.limit.calls = max_iter, 0
         sol = self.solver(x0=z0, p=q, lbx=self.lbx, ubx=self.ubx, lbg=self.lbg, ubg=self.ubg)
         st = self.solver.stats()
         return np.asarray(sol["x"]).ravel(), bool(st["success"]), int(st["iter_count"]), \
@@ -357,23 +411,91 @@ def _reachable(cars, here: Lane, target: Lane, s0: float, horizon: float, m_lon:
 _SOLVERS: dict = {}
 
 
-def _solver(n: int, n_cars: int, sub: int, p: VehicleParams) -> tuple[_Solver, float]:
-    key = (n, n_cars, sub, p)
+def _solver(n: int, n_cars: int, sub: int, p: VehicleParams,
+            stays: bool) -> tuple[_Solver, float]:
+    key = (n, n_cars, sub, p, stays)
     if key in _SOLVERS:
         return _SOLVERS[key], 0.0
     t0 = time.perf_counter()
-    _SOLVERS[key] = _Solver(n, n_cars, sub, p)
+    _SOLVERS[key] = _Solver(n, n_cars, sub, p, stays)
     return _SOLVERS[key], time.perf_counter() - t0
+
+
+def _gaps(near: list, target: Lane, s0: float, d0: float, lane_d: dict, changing: bool):
+    """The ways one lane option can pass the cars its NLP sees, one solve each:
+    (end, side, gap) with +1 / -1 per car and the two cars bounding the gap.
+
+    Changing lanes, the gaps of the target lane: behind all its cars, between
+    two neighbours, or ahead of all. Every other car keeps the end the ego is
+    at now. Beside a car, the ego is on the side its manoeuvre puts it: a
+    target-lane car on the side the ego comes from, any other car on the side
+    of its own lane as seen from the target lane."""
+    side = [float(np.sign(lane_d[c.lane] - (d0 if c.lane == target.index else target.d_center)))
+            for c in near]
+    now = {c.id: 1.0 if c.s >= s0 else -1.0 for c in near}
+    lane_cars = sorted((c for c in near if c.lane == target.index), key=lambda c: c.s)
+    if not changing:
+        lane_cars = []                       # already there: the order it has now
+    for g in range(len(lane_cars) + 1):
+        end = dict(now)
+        end.update({c.id: -1.0 for c in lane_cars[:g]})
+        end.update({c.id: 1.0 for c in lane_cars[g:]})
+        gap = (lane_cars[g - 1] if g else None, lane_cars[g] if g < len(lane_cars) else None)
+        yield [end[c.id] for c in near], side, gap
+
+
+def _gap_open(gap: tuple, s0: float, v0: float, T: float, m_lon_end: float,
+              p: VehicleParams) -> bool:
+    """Whether the end of the horizon can find the ego in this gap, on the
+    NLP's own constraints: it ends centred and aligned in the target lane, so
+    there it must be clear behind the car ahead of the gap and ahead of the one
+    behind, margin included; and it can get no further than full acceleration
+    within friction up to top speed, no less far than braking at the friction
+    limit. A necessary condition -- a gap that passes can still fail -- but for
+    one approximation: the braking side counts distance driven as distance
+    along the road, which a lane change's heading shortens by some decimetres.
+    A gap feasible only by that much is not solved."""
+    behind, ahead = gap
+    fore, aft, _ = body_extents(p)
+    a = p.mu * p.g
+    t_acc = min(T, max(p.v_max_abs - v0, 0.0) / a)
+    s_max = s0 + v0 * t_acc + 0.5 * a * t_acc ** 2 + max(v0 + a * t_acc, 0.0) * (T - t_acc)
+    t_stop = min(T, v0 / a)
+    s_min = s0 + v0 * t_stop - 0.5 * a * t_stop ** 2
+    lo = s_min if behind is None else max(
+        s_min, behind.s + behind.v * T + 0.5 * behind.length + aft + m_lon_end)
+    hi = s_max if ahead is None else min(
+        s_max, ahead.s + ahead.v * T - 0.5 * ahead.length - fore - m_lon_end)
+    return lo <= hi
 
 
 # --------------------------------------------------------------------------- #
 class NlpPlanner:
-    """Arm D. Keeps each lane's last solution to warm-start the next plan, so a
-    fresh planner belongs to each run."""
+    """Arm D. Keeps each gap's last solution to warm-start the next plan, so a
+    fresh planner belongs to each run.
 
-    def __init__(self, node_dt: float, params: VehicleParams = REFERENCE_CAR):
+    `deadline_s` and `delay`: when a plan's answer stops being of use, and how
+    the loop counts a solve's time (sim/latency.py, arm D's factors). The
+    solves of one plan share the deadline equally, each stopped once its share
+    is spent (sim/loop.py, arm_d_planner, says which deadline). Counted, not
+    timed, so a plan is the same on any machine and with the delay applied or
+    not. Without them, IPOPT's own limit -- for measuring those factors."""
+
+    def __init__(self, node_dt: float, params: VehicleParams = REFERENCE_CAR,
+                 deadline_s: float | None = None, delay=None):
         self.node_dt, self.p = float(node_dt), params
-        self.previous: dict[int, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
+        self.deadline_s, self.delay = deadline_s, delay
+        self.previous: dict[tuple, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
+
+    def _iteration_limit(self, n_solves: int, n_cars: int) -> int | None:
+        """Iterations one solve may take: its equal share of the deadline after
+        the plan's fixed cost, at the counted cost of one iteration with these
+        cars. A solve that needs more is stopped and counted as not solved."""
+        if self.deadline_s is None:
+            return None
+        d = self.delay
+        share = (self.deadline_s - d.seconds_fixed) / n_solves
+        return max(1, int(share // (d.seconds_per_unit + n_cars * d.seconds_per_traffic_unit)))
 
     # The same call as planner/search.py's plan(), so the loop can run either.
     # `carry` is not needed here: the grid needs it because a fixed-length rung
@@ -405,12 +527,15 @@ class NlpPlanner:
         t_nodes = np.arange(n + 1) * h
         m_lon, m_lat = margin.at(t_nodes)
 
-        survivors, iters, statuses, n_in_nlp, build = [], [], [], [], 0.0
+        # First the solves this plan makes -- per lane option, per gap -- then
+        # each one solved, so their number is known when the time is shared.
         rejections = {SOLVER: 0, TRAFFIC: 0}
+        n_options, solves, build = 0, [], 0.0
         for lane in lanes:
             changing = abs(d0 - lane.d_center) > 0.5 * lane.width
             width = abs(lane.d_center - d0)
             if lane.is_dropping and v0 ** 2 / (2.0 * p.mu * p.g) > road.drop_at - s0:
+                n_options += 1
                 # Staying needs a stop before the drop, and braking at the
                 # friction limit cannot make one: infeasible on the NLP's own
                 # constraints. IPOPT does not prove that, it runs to its
@@ -419,30 +544,44 @@ class NlpPlanner:
                 rejections["road_bounds"] = rejections.get("road_bounds", 0) + 1
                 continue
             near = _reachable(cars, here, lane, s0, grid.horizon, float(np.max(m_lon)), p)
-            n_in_nlp.append(len(near))
-            solver, built = _solver(n, len(near), sub, p)
+            solver, built = _solver(n, len(near), sub, p, lane.is_dropping)
             build += built
-            q = np.concatenate([
-                x0, [h, lane.d_center, float(lane.is_dropping), float(changing),
-                     (1.0 / width) if changing else 0.0, v_ref,
-                     weights.merge, weights.speed, weights.comfort, weights.time,
-                     road.drop_at, road.dropping.d_center - 0.5 * road.dropping.width,
-                     road.through[0].d_center - 0.5 * road.through[0].width, road.d_left_edge],
-                m_lon, m_lat,
-                np.ravel([[c.s, c.v, c.length, lane_d[c.lane], c.width] for c in near])
-                if near else []])
-            z, ok, it, status = solver.solve(self._guess(lane, x0, n, h, p), q)
+            road_q = [h, lane.d_center, float(lane.is_dropping), float(changing),
+                      (1.0 / width) if changing else 0.0, v_ref,
+                      weights.merge, weights.speed, weights.comfort, weights.time,
+                      road.drop_at, road.dropping.d_center - 0.5 * road.dropping.width,
+                      road.through[0].d_center - 0.5 * road.through[0].width, road.d_left_edge]
+            for end, side, gap in _gaps(near, lane, s0, d0, lane_d, changing):
+                n_options += 1
+                if not _gap_open(gap, s0, v0, grid.horizon, float(m_lon[-1]), p):
+                    # Infeasible on the NLP's own constraints; IPOPT would not
+                    # prove it but run to its limit (module docstring).
+                    rejections[GAP] = rejections.get(GAP, 0) + 1
+                    continue
+                q = np.concatenate([
+                    x0, road_q, m_lon, m_lat,
+                    np.ravel([[c.s, c.v, c.length, lane_d[c.lane], c.width, e, si]
+                              for c, e, si in zip(near, end, side)]) if near else []])
+                key = (lane.index, *(c.id if c is not None else None for c in gap))
+                solves.append((lane, solver, q, key, gap, len(near)))
+
+        survivors, iters, statuses, n_in_nlp = [], [], [], []
+        for lane, solver, q, key, gap, n_cars in solves:
+            z, ok, it, status = solver.solve(
+                self._guess(key, lane, gap, x0, n, h, p, road.drop_at), q,
+                self._iteration_limit(len(solves), n_cars))
             iters.append(it)
             statuses.append(status)
+            n_in_nlp.append(n_cars)
             if not ok:
                 rejections[SOLVER] += 1
                 continue
             nodes = z[:6 * (n + 1)].reshape(n + 1, 6)
             controls = z[6 * (n + 1):6 * (n + 1) + 2 * n].reshape(n, 2)
             sam = sample(road, lane, np.asarray(solver.dense(z, h)).T, nodes, controls, h, p, d0)
-            # Any converged solution seeds this lane's next solve, kept or not:
+            # Any converged solution seeds this gap's next solve, kept or not:
             # a starting point only, it cannot change what the checks decide.
-            self.previous[lane.index] = (nodes, controls, sam.s.copy())
+            self.previous[key] = (nodes, controls, sam.s.copy())
             verdict = envelope.check(sam)
             if not verdict.feasible:
                 rejections[verdict.binding] = rejections.get(verdict.binding, 0) + 1
@@ -454,7 +593,7 @@ class NlpPlanner:
             survivors.append((evaluate(sam, road, v_ref, p.a_lat_max, weights), sam))
 
         work = int(sum(iters))
-        diag = dict(n_candidates=len(lanes), rejections=rejections, method="nlp",
+        diag = dict(n_candidates=n_options, rejections=rejections, method="nlp",
                     work_units=work,
                     traffic_work=int(sum(i * k for i, k in zip(iters, n_in_nlp))),
                     iterations=tuple(iters), statuses=tuple(statuses), build_wall_s=build)
@@ -466,24 +605,46 @@ class NlpPlanner:
                     diagnostics=NlpDiagnostics(n_survivors=len(survivors), cost=cost,
                                                fallback=False, **diag))
 
-    def _guess(self, lane: Lane, x0: np.ndarray, n: int, h: float, p: VehicleParams) -> np.ndarray:
-        """The lane's last solution, moved along to where the car is now; or, the
-        first time, constant speed and a quintic to the lane centre over the
-        horizon -- a seed for the optimiser, not a plan."""
+    def _guess(self, key: tuple, lane: Lane, gap: tuple, x0: np.ndarray, n: int, h: float,
+               p: VehicleParams, drop_at: float) -> np.ndarray:
+        """This gap's last solution, moved along to where the car is now; or, the
+        first time, a quintic to the lane centre over the horizon, at the one
+        constant acceleration (within friction) that ends the horizon in the
+        gap: midway between the cars bounding it, or just clear of the one
+        there is, and short of the drop in the lane that ends. A seed for the
+        optimiser, not a plan."""
         t = np.arange(n + 1) * h
-        if lane.index in self.previous:
-            nodes, controls, s_prev = self.previous[lane.index]
+        if key in self.previous:
+            nodes, controls, s_prev = self.previous[key]
             tau = float(np.interp(x0[0] + p.lr * np.cos(x0[2]), s_prev,
                                   np.linspace(0.0, n * h, s_prev.size)))
             X = np.array([np.interp(t + tau, t, nodes[:, j]) for j in range(6)]).T
             U = np.array([np.interp(t[:-1] + tau, t[:-1], controls[:, j]) for j in range(2)]).T
         else:
-            u = t / t[-1]
+            T, v = t[-1], x0[3]
+            fore, aft, _ = body_extents(p)
+            behind, ahead = gap
+            lo = behind.s + behind.v * T + 0.5 * behind.length + aft if behind else -np.inf
+            hi = ahead.s + ahead.v * T - 0.5 * ahead.length - fore if ahead else np.inf
+            if lane.is_dropping:
+                hi = min(hi, drop_at - fore)
+            s_start = x0[0] + p.lr * np.cos(x0[2])
+            s_end = s_start + v * T
+            if np.isfinite(lo) and np.isfinite(hi):
+                s_end = 0.5 * (lo + hi)
+            else:
+                s_end = min(max(s_end, lo), hi)
+            acc = float(np.clip(2.0 * (s_end - s_start - v * T) / T ** 2, -p.mu * p.g, p.mu * p.g))
+            vel = np.maximum(v + acc * t, 0.0)
+            # Stopped, it stays stopped: the distance stops growing.
+            t_run = np.minimum(t, -v / acc) if acc < 0.0 else t
+            u = t / T
             shape = 10 * u ** 3 - 15 * u ** 4 + 6 * u ** 5
             X = np.zeros((n + 1, 6))
-            X[:, 0] = x0[0] + x0[3] * t
+            X[:, 0] = x0[0] + v * t_run + 0.5 * acc * t_run ** 2
             X[:, 1] = x0[1] + (lane.d_center - x0[1]) * shape
-            X[:, 3] = x0[3]
+            X[:, 3] = vel
+            X[:, 4] = np.where(vel > 0.0, acc, 0.0)
             U = np.zeros((n, 2))
         X[0] = x0
         return np.concatenate([X.ravel(), U.ravel(), np.zeros(n + 2)])

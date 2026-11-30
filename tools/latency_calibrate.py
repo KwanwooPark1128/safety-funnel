@@ -62,7 +62,9 @@ def main_d(a) -> int:
     so iterations are the only thing that varies the solve. Every repeat
     plans with a fresh planner, so it repeats the same iterations; the first
     call of each state builds the solvers it needs, which is set-up, not
-    planning, and is not timed."""
+    planning, and is not timed. Without the loop's deadline (sim/loop.py,
+    arm_d_planner), which is set from these factors: solves run to IPOPT's own
+    limit, which spans the iteration counts a fit needs."""
     road = MergeRoad()
     node_dt = 1.0 / LoopConfig().planner_hz
     states = [dict(s0=s0, d0=d0, v0=v, acc0=0.0, v_ref=v, actors=(), margin=margin("A"))

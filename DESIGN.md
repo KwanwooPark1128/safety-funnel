@@ -65,12 +65,45 @@ and a grid.
 C vs D mixes two things: model fidelity and search. §9.6 (diagnostic 3)
 separates them; without it, C losing to D cannot be blamed on the point mass.
 
+**How D is held to the same exam** (`src/planner/nlp.py`). Per lane option —
+the same options as the grid — IPOPT optimises the repository's kinematic
+bicycle (acceleration and steering integrated from jerk and steering rate) on
+nodes one planning period apart. Its objective is the grid's cost with the
+grid's weights; the envelope and the traffic check with the arm's margin are
+its constraints. What it returns must then pass the very `Envelope.check` and
+`conflicts()` a grid candidate passes, is ranked by the same `cost.evaluate`,
+and falls back the same way. On the probe states D's cost is never above the
+grid's (`tests/test_nlp.py`): a continuous optimum over a superset of the
+grid's lane changes.
+
+**One solve per gap.** A local optimiser cannot choose which end of a car to
+keep to: on the wrong side it neither converges nor proves the problem
+infeasible, and runs to IPOPT's limit (3000 iterations, about 14 s). Handed
+the choice, 16 of the starts of design seeds 0–39 (with arm C's margin) stalled
+on some option and
+4 found no plan at all. So D solves once per gap of the target lane (behind
+all its cars, between two neighbours, ahead of all) and keeps the cheapest
+survivor — the local planners per homotopy class of de Groot et al., *IEEE
+T-RO* 2024. A gap the end of the horizon cannot reach on the NLP's own
+constraints (friction, top speed, the margin) is not solved. On the same 40
+starts no plan was lost and a lane change was found wherever one was open;
+a gap open at the end but not on the way still stalled in 24 of them, which
+the deadline below cuts.
+
+**D's deadline.** A plan that arrives more than `horizon − min_horizon_left`
+= 6 s late has less than 1 s left and is replaced by the fallback on arrival
+(§7): computing past that is wasted by the loop's own rule. The solves of one
+plan share those 6 s equally, each stopped when its share of counted delay is
+spent (`sim/loop.py`, `arm_d_planner`). Derived, not chosen; counted, not timed,
+so D plans the same with latency on and off, and only the delay differs.
+
 **Why all three comparisons stay.** Reporting only C vs D hides a failure mode.
 If C matches D but B also matches C, then a constant margin was enough and the
 measurement work was unnecessary. Only B vs C distinguishes those cases.
 
-**D's compute.** D calls a stock solver and is not held to a real-time budget.
-Its compute cost is a measured outcome. Its timing is not a claim about
+**D's compute.** D calls a stock solver and is not held to a real-time budget,
+only to the deadline after which its answer is of no use. Its compute cost
+is a measured outcome. Its timing is not a claim about
 optimised C++ MPC.
 
 ---
@@ -81,6 +114,10 @@ optimised C++ MPC.
 |---|---|---|
 | Closed-form candidates, no solver (A–C) | SCP/QP with trust regions | Beyond what this team implements well. A badly converging baseline makes the comparison meaningless. |
 | Arm D = stock IPOPT NLP | Hand-written RTI-SQP | Same reason. A baseline that converges badly flatters our method. |
+| D minimises the grid's own cost | A cost written for D | A different objective would compare objectives, not models. The one term with a step in it (time to complete the lane change) becomes twice the normalised time away from the target lane: equal for a quintic at constant speed, about 0.01 off when speed changes (0.362 against 0.374 on one rung). |
+| D solves once per gap | One NLP per lane that chooses the gap itself | Measured: handed the choice, IPOPT stalled at its limit on 16 of 40 starts and found no plan on 4. A local optimiser keeps to the side it starts on (de Groot et al., *IEEE T-RO* 2024). |
+| IPOPT at its documented defaults; a plan's solves share the loop's deadline, 6 s | No limit; or the 0.1 s planning period | No limit: a stalled gap costs 14 s, and latency-on D would measure that, not the model. 0.1 s: about 25 iterations, so D would hardly ever converge. The 6 s are derived from the deadline-miss policy (§7), not chosen. |
+| D's nodes one planning period (0.1 s) apart | Finer nodes | The plan is replaced every period, so its inputs need change no more often. The checks still read it every 0.02 s. |
 | Straight road | 150 m bend through the merge | 0.33 g is not highway geometry. The bend ended where the lane did, leaving states with no feasible candidate. The lateral demand comes from the lane change anyway (§4). |
 | Lane-change grid in **seconds** | Fixed distances (40/60/80 m) | Lateral demand depends on duration, not distance (§5.1). A distance grid was dead at one end of the speed range and absurd at the other. |
 | Adjacent lanes only | Any lane | Two lanes over is two manoeuvres with two gaps. |
@@ -619,7 +656,7 @@ The run is written to `results/runs/<name>/`:
 | File | Content |
 |---|---|
 | `run.json` | commit, whether reportable, exact command, seeds and split, arms, modes, ε, latency (`work` or `zero`), noise, SHA-256 of every config file, Python/NumPy versions, start and finish times |
-| `episodes.jsonl` | one JSON row per episode, in (arm, mode, seed) order: the episode's settings; `scene` (start, the drawn neighbours' gaps and speed differences, lane densities, cars per lane, speeds held in range, redraws); everything in `LoopLog.summary()` (outcome, void, collision with `induced` and `ego_part`, `s_merged`, `t_merged`, fallbacks, tracking errors); `rss` — raw (ego-made dangerous frames, time and events, frames other cars made, deepest deficit in m, whose fault a collision was) and `calibrated` (the cut-in's unsafety against the follower and the leader, unsafe cut-in, unsafe following frames, frames at fault, collision fault, ego at fault — §9.2); `planner` (wall p50/p99/max in ms, work units, rejections by traffic) |
+| `episodes.jsonl` | one JSON row per episode, in (arm, mode, seed) order: the episode's settings; `scene` (start, the drawn neighbours' gaps and speed differences, lane densities, cars per lane, speeds held in range, redraws); everything in `LoopLog.summary()` (outcome, void, collision with `induced` and `ego_part`, `s_merged`, `t_merged`, fallbacks, tracking errors); `rss` — raw (ego-made dangerous frames, time and events, frames other cars made, deepest deficit in m, whose fault a collision was) and `calibrated` (the cut-in's unsafety against the follower and the leader, unsafe cut-in, unsafe following frames, frames at fault, collision fault, ego at fault — §9.2); `planner` (wall p50/p99/max in ms, work units, rejections by traffic; for arm D also the solves IPOPT did not finish and the seconds spent building solvers, kept out of the wall time) |
 | `summary.md` | the same provenance, then outcome counts per arm and mode |
 
 **What is kept.** Per-frame logs are not kept. A metric that needs frames —

@@ -31,11 +31,10 @@ import yaml
 
 from ..eval.rss import assess
 from ..funnel.margins import ARMS, epsilons, margin
-from ..planner.nlp import NlpPlanner
 from ..road.road import MergeRoad
 from ..traffic.fleet import MODES
 from .latency import LatencyModel
-from .loop import LoopConfig, run
+from .loop import LoopConfig, arm_d_planner, run
 from .scene import generate
 from .sensor import NOISE_LEVELS
 
@@ -108,7 +107,7 @@ def run_episode(ep: Episode, road: MergeRoad | None = None) -> dict:
                      seed=ep.seed, margin=margin(ep.arm, ep.epsilon))
     if ep.arm == "D":
         # Its own planner, delay model and margin; everything else as A-C.
-        cfg = replace(cfg, planner=partial(NlpPlanner, 1.0 / cfg.planner_hz),
+        cfg = replace(cfg, planner=partial(arm_d_planner, cfg),
                       latency=LatencyModel.arm_d(ep.latency))
     log = run(road, scene.start, cfg, traffic=scene.fleet(road, ep.mode))
     wall = 1e3 * np.array([pl["wall_s"] for pl in log.plans])
@@ -122,4 +121,6 @@ def run_episode(ep: Episode, road: MergeRoad | None = None) -> dict:
                         "wall_ms_max": round(float(wall.max()), 3),
                         "work_units_p50": float(np.percentile(work, 50)),
                         "traffic_work_p50": float(np.percentile(traffic_work, 50)),
-                        "rejected_traffic": int(sum(pl["rejected_traffic"] for pl in log.plans))}}
+                        "rejected_traffic": int(sum(pl["rejected_traffic"] for pl in log.plans)),
+                        "rejected_solver": int(sum(pl["rejected_solver"] for pl in log.plans)),
+                        "build_s": round(float(sum(pl["build_wall_s"] for pl in log.plans)), 3)}}

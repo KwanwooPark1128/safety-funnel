@@ -10,6 +10,8 @@ lane changes.
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
@@ -18,7 +20,7 @@ from src.planner.candidates import Candidate, CandidateGrid, make_path, make_spe
 from src.planner.conflict import Actor, MarginProfile, conflicts
 from src.planner.cost import time_term
 from src.planner.envelope import Envelope
-from src.planner.nlp import NlpPlanner, kinematics, rear_axle_state
+from src.planner.nlp import NlpPlanner, _gap_open, kinematics, rear_axle_state
 from src.planner.search import plan as grid_plan
 from src.road import MergeRoad
 
@@ -109,13 +111,47 @@ def test_d_falls_back_as_declared_when_nothing_survives():
     assert len(d.diagnostics.iterations) == 1                    # lane 0: solved, failed
 
 
-def test_d_seeds_each_lane_with_its_last_solution():
+def test_d_seeds_each_gap_with_its_last_solution():
     """Planned again from the same state, the seed is the last solution."""
     planner = NlpPlanner(node_dt=0.1)
     planner.plan(ROAD, **START)
-    lane0 = ROAD.through[0]
-    nodes, _, _ = planner.previous[lane0.index]
+    lane0, gap = ROAD.through[0], (None, None)          # no cars: one gap
+    key = (lane0.index, None, None)
+    nodes, _, _ = planner.previous[key]
     x0 = rear_axle_state(START["s0"], START["d0"], START["v0"], 0.0, 0.0, 0.0, P)
     n = nodes.shape[0] - 1
-    seed = planner._guess(lane0, x0, n, 7.0 / n, P)
+    seed = planner._guess(key, lane0, gap, x0, n, 7.0 / n, P, ROAD.drop_at)
     np.testing.assert_allclose(seed[:6 * (n + 1)].reshape(n + 1, 6), nodes, atol=1e-6)
+
+
+def test_d_solves_once_per_gap_of_the_target_lane():
+    """Changing lanes past one car: behind it or ahead of it, one solve each;
+    staying in the lane that ends: one."""
+    slow = (Actor(1, 0, 95.0, 15.0, 4.5, 1.8),)
+    d = NlpPlanner(node_dt=0.1).plan(ROAD, **START, actors=slow)
+    assert d.diagnostics.n_candidates == len(d.diagnostics.iterations) == 3
+
+
+def test_a_gap_the_end_of_the_horizon_cannot_reach_is_not_solved():
+    """Ending ahead of a faster car already far ahead is out of reach even at
+    full acceleration; ending behind a car beside the ego is not."""
+    fast_ahead = Actor(1, 0, 175.0, 33.0, 4.5, 1.8)
+    beside = Actor(2, 0, 75.0, 21.0, 4.5, 1.8)
+    assert not _gap_open((fast_ahead, None), 75.0, 21.0, 7.0, 0.0, P)
+    assert _gap_open((None, beside), 75.0, 21.0, 7.0, 0.0, P)
+    assert _gap_open((None, None), 75.0, 21.0, 7.0, 0.0, P)
+
+
+def test_the_solves_of_a_plan_share_its_deadline():
+    """Each solve stops at its equal share of the deadline, counted the way
+    the loop counts delay; the plan then stays within the deadline."""
+    delay = SimpleNamespace(seconds_fixed=0.004, seconds_per_unit=0.004,
+                            seconds_per_traffic_unit=0.0002)
+    slow = (Actor(1, 0, 95.0, 15.0, 4.5, 1.8),)
+    planner = NlpPlanner(node_dt=0.1, deadline_s=6.0, delay=delay)
+    d = planner.plan(ROAD, **START, actors=slow).diagnostics
+    n = len(d.iterations)
+    assert max(d.iterations) <= planner._iteration_limit(n, len(slow))
+    spent = (delay.seconds_fixed + delay.seconds_per_unit * d.work_units
+             + delay.seconds_per_traffic_unit * d.traffic_work)
+    assert spent <= 6.0

@@ -80,6 +80,7 @@ from ..model.params import REFERENCE_CAR, VehicleParams
 from ..planner.candidates import CandidateGrid
 from ..planner.conflict import MarginProfile
 from ..planner.envelope import Envelope
+from ..planner.nlp import NlpPlanner
 from ..planner.search import fallback_plan, plan
 from ..road.road import MergeRoad
 from ..tracker import Reference, SpeedController, SpeedGains, StanleyGains, stanley
@@ -247,6 +248,18 @@ class LoopLog:
 
 
 # --------------------------------------------------------------------------- #
+def arm_d_planner(cfg: LoopConfig) -> NlpPlanner:
+    """Arm D as this loop runs it: nodes one planning period apart, and every
+    plan done within `horizon - min_horizon_left` of counted delay. Later than
+    that the plan arrives with less than `min_horizon_left` of it left, and the
+    deadline-miss policy above switches to the fallback instead: the time
+    after it is spent for nothing. The same in both latency modes, so the
+    modes differ in the delay only, never in the plan."""
+    return NlpPlanner(1.0 / cfg.planner_hz, deadline_s=cfg.grid.horizon - cfg.min_horizon_left,
+                      delay=LatencyModel.arm_d("work"))
+
+
+# --------------------------------------------------------------------------- #
 def run(road: MergeRoad, start: Start, cfg: LoopConfig = LoopConfig(),
         p: VehicleParams = REFERENCE_CAR, traffic: TrafficFleet | None = None) -> LoopLog:
     """One closed-loop run. `traffic` is advanced in place; pass a fresh fleet per run.
@@ -289,6 +302,10 @@ def run(road: MergeRoad, start: Start, cfg: LoopConfig = LoopConfig(),
                       "n_candidates": d.n_candidates, "n_survivors": d.n_survivors,
                       "traffic_work": d.traffic_work,
                       "rejected_traffic": d.rejections.get("traffic", 0),
+                      # Arm D: options IPOPT did not solve, and solver building
+                      # (set-up, left out of wall_s) -- reported, not hidden.
+                      "rejected_solver": d.rejections.get("solver", 0),
+                      "build_wall_s": getattr(d, "build_wall_s", 0.0),
                       "planner_fallback": d.fallback, "forced_fallback": fallback_forced,
                       "target_lane": pl.trajectory.candidate.path.target_lane.index})
 

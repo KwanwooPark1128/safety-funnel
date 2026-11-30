@@ -49,8 +49,7 @@ from exid_extract import git_head  # noqa: E402
 from src.funnel.characterise import track_plan  # noqa: E402
 from src.model.params import REFERENCE_CAR  # noqa: E402
 from src.planner.candidates import Candidate, CandidateGrid, make_path, make_speed  # noqa: E402
-from src.planner.nlp import NlpPlanner  # noqa: E402
-from src.sim.loop import LoopConfig  # noqa: E402
+from src.sim.loop import LoopConfig, arm_d_planner  # noqa: E402
 from src.road import MergeRoad  # noqa: E402
 from src.sim.plant import STEERING_COSTLEY_2017  # noqa: E402
 from src.sim.sensor import NOISE_LEVELS  # noqa: E402
@@ -99,7 +98,7 @@ def one_d(args):
     actuator, v, dv, noise, seed = args
     road = MergeRoad()
     p = replace(REFERENCE_CAR, **actuator)
-    pl = NlpPlanner(node_dt=1.0 / LoopConfig().planner_hz).plan(
+    pl = arm_d_planner(LoopConfig()).plan(
         road, s0=40.0, d0=road.dropping.d_center, v0=v, acc0=0.0, v_ref=v + dv)
     if pl.is_fallback:
         raise RuntimeError(f"arm D found no plan from {v} m/s, offset {dv}")
