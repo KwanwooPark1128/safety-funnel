@@ -784,7 +784,7 @@ Questions the development run must answer before any of it is reused:
 | 2 | ~~Batch runner + run files~~ — done (§9.8, `make batch`) | owner |
 | 3 | ~~Arm D in this repository, its own margin and a latency model that counts solver work~~ — done: `src/planner/nlp.py`, written anew rather than ported; no PR #1 setting carried over (its D-only `safety_padding` is gone). Solver building is logged apart from planning time (§9.8) | owner |
 | 3a | ~~RSS fault judge, scored against real drivers~~ — done (§9.2) | owner |
-| 4 | Design seeds 0–249 × 2 modes: A/B/C run (PR #6, at 778f870) but to be rerun — the 400 m road made phantom collisions (§10); then D (`--arms D`); diagnostics §9.6 | contributors (committed commands) |
+| 4 | Design seeds 0–249 × 2 modes: A/B/C run (PR #6, at 778f870) but to be rerun — the 400 m road made phantom collisions (§10); then D (`--arms D`); the 14 batches and their checks: `docs/tasks/2026-12-01-design-batches.md`; diagnostics §9.6 | contributors (committed commands) |
 | 5 | ε sweep × latency off/on → the §9.5 figure | contributors |
 | 6 | Decide, with reasons, whether C's method changes (§12); declare it before the freeze | owner |
 | 7 | Freeze tag → held-out once → S1–S8 | owner |
