@@ -114,7 +114,7 @@ optimised C++ MPC.
 |---|---|---|
 | Closed-form candidates, no solver (A–C) | SCP/QP with trust regions | Beyond what this team implements well. A badly converging baseline makes the comparison meaningless. |
 | Arm D = stock IPOPT NLP | Hand-written RTI-SQP | Same reason. A baseline that converges badly flatters our method. |
-| D minimises the grid's own cost | A cost written for D | A different objective would compare objectives, not models. The one term with a step in it (time to complete the lane change) becomes twice the normalised time away from the target lane: equal for a quintic at constant speed, about 0.01 off when speed changes (0.362 against 0.374 on one rung). |
+| D minimises the grid's own cost | A cost written for D | A different objective would compare objectives, not models. The one term with a step in it (time to complete the lane change) becomes twice the normalised time away from the target lane, held while any of the move to the centre is left (as every grid path finishes at its `s_complete`): equal for a quintic at constant speed, about 0.01 off when speed changes (0.362 against 0.374 on one rung). |
 | D solves once per gap | One NLP per lane that chooses the gap itself | Measured: handed the choice, IPOPT stalled at its limit on 16 of 40 starts and found no plan on 4. A local optimiser keeps to the side it starts on (de Groot et al., *IEEE T-RO* 2024). |
 | IPOPT at its documented defaults; a plan's solves share the loop's deadline, 6 s | No limit; or the 0.1 s planning period | No limit: a stalled gap costs 14 s, and latency-on D would measure that, not the model. 0.1 s: about 40 iterations at 2.4 ms for all of a plan's solves together, where one solve takes 30–200; D would hardly ever converge. The 6 s are derived from the deadline-miss policy (§7), not chosen. |
 | D's nodes one planning period (0.1 s) apart | Finer nodes | The plan is replaced every period, so its inputs need change no more often. The checks still read it every 0.02 s. |
@@ -138,8 +138,9 @@ optimised C++ MPC.
 
 ## 4. Scenario and road
 
-A straight 400 m carriageway: three 3.5 m through lanes plus a lane that ends
-at **s = 260 m**. The ego starts in the ending lane. The deadline is what makes
+A straight carriageway: three 3.5 m through lanes plus a lane that ends
+at **s = 260 m**. It runs 1044 m, as far as the ego can get in a run (260 m + 40 m/s × 19.6 s);
+the traffic is drawn over the 0.4 km around the ego. The ego starts in the ending lane. The deadline is what makes
 this a **decision** problem — which gap, when, at what speed — rather than a
 waiting game.
 
@@ -690,6 +691,7 @@ The tools exist to overturn assertions, and they have.
 |---|---|---|
 | "The 1/V divergence makes low speed the stiff case for the tracker" | Wrong mode. By the closed-loop dominant mode, low speed is easier (10.8 Hz at 2 m/s against 41.7 Hz at 10 m/s). The 1/V term sits in the open-loop fastest mode, which constrains the plant integrator, not the tracker. | `tracker_rate_sweep.py` |
 | "A tracker rate can be derived from the poles" | The worst case moves 3.7× (11.2–41.7 Hz) on LQR weights alone. Hence Stanley. | `tracker_rate_sweep.py` |
+| "400 m of road is long enough, harmless" (`config/constants.md`) | It was not. Past the end a position projects onto the last point: the ego seemed to stop at 400 m and the car behind ran into it. Found tracing an arm-D "collision" whose follower was really 35 m behind. In the A–C design batch at ε = 0.05: 87 of 1,500 runs reached the end, 5 of the 61 collisions were of this kind, 3 of them among C's 7. The road is now 1044 m, derived, and a run that reached the end would stop with an error; the scenes are unchanged. | per-frame trace; `tests/test_scene.py` |
 | "The lateral bound does a third of the rejecting" | Zero. Road bounds do it all at exiD speeds. | `envelope_probe.py --sweep` |
 | "The steering-rate limit rejects 14.7%" | Only at 8 m/s, below anything exiD shows (p5 entry 14.4 m/s). | `envelope_probe.py --sweep` |
 | "Replanning from the measured state is the honest choice" | It breaks the planner at low speed. Stitching fixed it. | `test_loop.py` |
@@ -782,7 +784,7 @@ Questions the development run must answer before any of it is reused:
 | 2 | ~~Batch runner + run files~~ — done (§9.8, `make batch`) | owner |
 | 3 | ~~Arm D in this repository, its own margin and a latency model that counts solver work~~ — done: `src/planner/nlp.py`, written anew rather than ported; no PR #1 setting carried over (its D-only `safety_padding` is gone). Solver building is logged apart from planning time (§9.8) | owner |
 | 3a | ~~RSS fault judge, scored against real drivers~~ — done (§9.2) | owner |
-| 4 | Design seeds 0–249 × 2 modes: A/B/C done (PR #6, at 778f870); D now (`make batch ARGS="... --arms D"`); diagnostics §9.6 | contributors (committed commands) |
+| 4 | Design seeds 0–249 × 2 modes: A/B/C run (PR #6, at 778f870) but to be rerun — the 400 m road made phantom collisions (§10); then D (`--arms D`); diagnostics §9.6 | contributors (committed commands) |
 | 5 | ε sweep × latency off/on → the §9.5 figure | contributors |
 | 6 | Decide, with reasons, whether C's method changes (§12); declare it before the freeze | owner |
 | 7 | Freeze tag → held-out once → S1–S8 | owner |

@@ -15,6 +15,15 @@ import numpy as np
 
 from .curve import ReferenceCurve, Segment
 
+# Long enough that no run reaches the end: the ego starts before the drop and
+# can cover at most v_max_abs * t_max, 260 + 40 * 19.6 = 1044 m
+# (tests/test_scene.py holds it to those values). The road was 400 m: past its
+# end a position projects onto the last point, so the ego appeared to stand
+# there and the car behind "hit" it (DESIGN.md section 10). sim/loop.py stops
+# with an error should a run ever reach the end. The traffic is still drawn
+# over 0.4 km around the ego (sim/scene.py, STRETCH).
+LENGTH = 1044.0
+
 
 @dataclass(frozen=True)
 class Lane:
@@ -59,7 +68,7 @@ class MergeRoad:
 
         if segments is None:
             # Straight. A bend was tried and removed; DESIGN.md section 4.
-            segments = [Segment(400.0)]
+            segments = [Segment(LENGTH)]
 
         self.curve = ReferenceCurve(segments, ds=ds)
         self.lane_width = float(lane_width)

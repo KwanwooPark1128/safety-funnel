@@ -90,6 +90,10 @@ ENTRY = ("v_entry", "lead_gap", "lead_dv", "rear_gap", "rear_dv")
 REDRAW_REASONS = ("infeasible", "no_room", "crashes")
 # The planner's own sampling step (planner/search.py, plan(dt=...)).
 SAMPLE_DT = 0.02
+# The stretch the traffic is drawn over, centred on the ego (config/constants.md
+# section 4a). It was the road's length, 400 m; the road was lengthened so that
+# no run reaches its end (road/road.py, LENGTH), and the scenes are kept as drawn.
+STRETCH = 400.0
 # A guard against a bug, not a model value: at the measured rates a scene is
 # accepted within a few draws, and hitting this raises instead of looping.
 MAX_DRAWS = 1000
@@ -324,7 +328,7 @@ def generate(seed: int, road: MergeRoad | None = None, cfg: LoopConfig | None = 
     courtesy = courtesy_probability()
     redraws = dict.fromkeys(REDRAW_REASONS, 0)
     fore, aft, _ = body_extents(p)
-    length, span = REFERENCE_CAR.length, road.curve.length
+    length, span = REFERENCE_CAR.length, STRETCH
 
     for _ in range(MAX_DRAWS):
         lane_left = draw(dist.lane_left, rng, levels=(0.05, 0.25, 0.50, 0.75, 0.95))

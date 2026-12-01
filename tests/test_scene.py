@@ -21,7 +21,7 @@ from src.model.frames import body_extents
 from src.model.params import REFERENCE_CAR
 from src.road import MergeRoad
 from src.sim.loop import LoopConfig, Start
-from src.sim.scene import (Distributions, copula, crashes_alone, draw, drivable_merge,
+from src.sim.scene import (STRETCH, Distributions, copula, crashes_alone, draw, drivable_merge,
                            generate, quantile)
 from src.traffic.fleet import Car
 from src.traffic.idm import IDMParams
@@ -169,7 +169,7 @@ def test_no_placed_car_starts_inside_its_desired_gap(scenes):
 def test_the_density_fills_the_stretch_centred_on_the_ego(scenes):
     """The measured neighbours sit where they were measured, inside it or not.
     Lane 0 reaches back as far as the fastest drawn closer comes from in t_max."""
-    half = 0.5 * ROAD.curve.length
+    half = 0.5 * STRETCH
     back0 = max(half, LoopConfig().t_max * EXID.entry["rear_dv"][-1])
     assert back0 > half                       # exiD's p99 closer: ~25 m/s x 19.6 s
     for sc in scenes:
@@ -221,3 +221,11 @@ def test_a_rejected_draw_is_counted_and_redrawn(monkeypatch):
     sc = generate(11, ROAD)
     assert sc.redraws["infeasible"] == 1 and sc.redraws["crashes"] == 0
     assert sc.start == calls[1] != calls[0]
+
+
+def test_no_run_can_reach_the_end_of_the_road():
+    """The ego starts before the drop and covers at most v_max_abs * t_max: the
+    road is that long, and the traffic stays drawn over its own stretch."""
+    road = MergeRoad()
+    assert road.curve.length >= road.drop_at + REFERENCE_CAR.v_max_abs * LoopConfig().t_max
+    assert STRETCH < road.curve.length

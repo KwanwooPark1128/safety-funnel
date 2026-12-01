@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.road import MergeRoad  # noqa: E402
 from src.sim.loop import LoopConfig  # noqa: E402
-from src.sim.scene import generate  # noqa: E402
+from src.sim.scene import STRETCH, generate  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 P = ("p1", "p5", "p25", "p50", "p75", "p95", "p99")
@@ -59,7 +59,7 @@ def main() -> int:
     he, hf = held["entry"], held["following"]
 
     scenes = [generate(s, road) for s in range(lo, hi + 1)]
-    span = road.curve.length
+    span = STRETCH
     dens0, dens_o, dv0, dv_o = [], [], [], []
     for sc in scenes:
         for i in range(len(road.through)):

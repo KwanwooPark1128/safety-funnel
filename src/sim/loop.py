@@ -386,6 +386,11 @@ def run(road: MergeRoad, start: Start, cfg: LoopConfig = LoopConfig(),
 
             # Truth, for logging and for judging the run -- never for control.
             tr = road_state(plant.x, road, p)
+            if tr.s >= road.curve.length:
+                # Past the end a position projects onto the last point: the ego
+                # would seem to stand there and be run into (road/road.py, LENGTH).
+                raise RuntimeError(f"the ego reached the end of the road ({road.curve.length:.0f} m) "
+                                   f"at t = {t:.2f} s; the road must be longer than any run")
             s_ref, v_ref_t, _ = active.at_time(t)
             d_ref, _, _ = active.at_s(tr.s)
             rows.append((t, *plant.x, tr.s, tr.d, rs_obs.s, rs_obs.d, delta_cmd, plant.delta,

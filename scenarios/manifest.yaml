@@ -19,7 +19,7 @@ scenario: lane_drop_merge
 # ended where the lane did, so some states had no feasible candidate at all.
 # Curvature is opt-in via MergeRoad(segments=...) with R >= 400 m.
 road:
-  length_m: 400.0
+  length_m: 1044.0          # drop_at + v_max_abs * t_max: no run reaches the end (src/road/road.py)
   shape: straight
   lanes:
     through: 3
@@ -136,7 +136,7 @@ randomise:
   # (its leader and follower at the crossing).
   target_lane_speed: {min: 11.6, max: 36.1, median: 24.1, units: m/s}
   other_lanes_speed: {min: 3.1, max: 41.6, median: 26.0, units: m/s}
-  # round(per-lane density x 0.4 km of road) on each open stretch, the density
+  # round(per-lane density x the 0.4 km stretch, src/sim/scene.py STRETCH) on each open stretch, the density
   # drawn per lane (placement below). Was 4-8, then 3-12 with one count per lane.
   mainline_count: {from: density_per_lane}
   # Length of acceleration lanes that end, 17 of them over 6 locations. Was
