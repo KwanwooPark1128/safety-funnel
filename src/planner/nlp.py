@@ -500,8 +500,8 @@ class NlpPlanner:
     # The same call as planner/search.py's plan(), so the loop can run either.
     # `carry` is not needed here: the grid needs it because a fixed-length rung
     # restarted every cycle never ends; D re-optimises from where the car is,
-    # its time term charges the time still away, and it starts from its last
-    # solution, so it finishes a lane change rather than restarting it.
+    # and its time term charges the time still away from the lane centre --
+    # all of it, down to the last decimetre (plan(), `remainder`).
     def plan(self, road: MergeRoad, s0: float, d0: float, v0: float, acc0: float, *,
              v_ref: float, envelope: Envelope | None = None, grid: CandidateGrid | None = None,
              weights: CostWeights | None = None, params: VehicleParams | None = None,
@@ -534,6 +534,14 @@ class NlpPlanner:
         for lane in lanes:
             changing = abs(d0 - lane.d_center) > 0.5 * lane.width
             width = abs(lane.d_center - d0)
+            # The time term holds while ANY of the move to the lane centre is
+            # left, as the grid's does (every grid path, carried lane changes
+            # included, finishes at its own s_complete). Held only beyond half a
+            # lane, the last of a lane change cost nothing, was put off by every
+            # replan and never finished (2026-12-01, design seed 2: the ego
+            # hovered 0.9 m off the centre for 6 s). Below the solver's own
+            # tolerance it is done.
+            remainder = width > IPOPT_CONSTR_VIOL_TOL
             if lane.is_dropping and v0 ** 2 / (2.0 * p.mu * p.g) > road.drop_at - s0:
                 n_options += 1
                 # Staying needs a stop before the drop, and braking at the
@@ -546,8 +554,8 @@ class NlpPlanner:
             near = _reachable(cars, here, lane, s0, grid.horizon, float(np.max(m_lon)), p)
             solver, built = _solver(n, len(near), sub, p, lane.is_dropping)
             build += built
-            road_q = [h, lane.d_center, float(lane.is_dropping), float(changing),
-                      (1.0 / width) if changing else 0.0, v_ref,
+            road_q = [h, lane.d_center, float(lane.is_dropping), float(remainder),
+                      (1.0 / width) if remainder else 0.0, v_ref,
                       weights.merge, weights.speed, weights.comfort, weights.time,
                       road.drop_at, road.dropping.d_center - 0.5 * road.dropping.width,
                       road.through[0].d_center - 0.5 * road.through[0].width, road.d_left_edge]
@@ -662,11 +670,11 @@ def sample(road: MergeRoad, lane: Lane, xs: np.ndarray, nodes: np.ndarray,
     slope = np.tan(c["course"])
     path_kappa = c["course_rate"] / np.maximum(c["V"], p.v_eps)
     second = path_kappa * (1.0 + slope ** 2) ** 1.5
-    changing = abs(d0 - lane.d_center) > 0.5 * lane.width
-    if changing:
+    if abs(d0 - lane.d_center) > IPOPT_CONSTR_VIOL_TOL:
         # The time term's own reading of when the lane change is done (module
-        # docstring): twice the normalised time spent away from the lane.
-        away = np.sign(lane.d_center - d0) * (lane.d_center - c["d"]) / abs(lane.d_center - d0)
+        # docstring): twice the normalised time spent away from the lane, the
+        # distance unsigned as in the NLP -- overshooting the centre is away too.
+        away = np.abs(lane.d_center - c["d"]) / abs(lane.d_center - d0)
         t_done = float(np.clip(2.0 * np.trapezoid(away, t), 0.0, t[-1]))
         s_complete = float(np.interp(t_done, t, c["s"]))
     else:
