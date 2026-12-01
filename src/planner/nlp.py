@@ -540,7 +540,11 @@ class NlpPlanner:
             # lane, the last of a lane change cost nothing, was put off by every
             # replan and never finished (2026-12-01, design seed 2: the ego
             # hovered 0.9 m off the centre for 6 s). Below the solver's own
-            # tolerance it is done.
+            # tolerance it is done. Measured in lane widths, not in what is left:
+            # a whole lane change is the same either way, and a small remainder
+            # divided by itself made the NLP ill-conditioned (0.2 mm off the
+            # centre ran to 3000 iterations). A part-done lane change is charged
+            # its remaining fraction, where the grid charges its remaining time.
             remainder = width > IPOPT_CONSTR_VIOL_TOL
             if lane.is_dropping and v0 ** 2 / (2.0 * p.mu * p.g) > road.drop_at - s0:
                 n_options += 1
@@ -555,7 +559,7 @@ class NlpPlanner:
             solver, built = _solver(n, len(near), sub, p, lane.is_dropping)
             build += built
             road_q = [h, lane.d_center, float(lane.is_dropping), float(remainder),
-                      (1.0 / width) if remainder else 0.0, v_ref,
+                      (1.0 / lane.width) if remainder else 0.0, v_ref,
                       weights.merge, weights.speed, weights.comfort, weights.time,
                       road.drop_at, road.dropping.d_center - 0.5 * road.dropping.width,
                       road.through[0].d_center - 0.5 * road.through[0].width, road.d_left_edge]
@@ -674,7 +678,7 @@ def sample(road: MergeRoad, lane: Lane, xs: np.ndarray, nodes: np.ndarray,
         # The time term's own reading of when the lane change is done (module
         # docstring): twice the normalised time spent away from the lane, the
         # distance unsigned as in the NLP -- overshooting the centre is away too.
-        away = np.abs(lane.d_center - c["d"]) / abs(lane.d_center - d0)
+        away = np.abs(lane.d_center - c["d"]) / lane.width
         t_done = float(np.clip(2.0 * np.trapezoid(away, t), 0.0, t[-1]))
         s_complete = float(np.interp(t_done, t, c["s"]))
     else:
