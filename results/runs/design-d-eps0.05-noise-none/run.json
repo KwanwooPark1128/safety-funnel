@@ -1,0 +1,39 @@
+{
+  "commit": "fe37f6e61a1557cb99a2d09652c175b131f2f4b6",
+  "reportable": true,
+  "command": "python tools/run_batch.py --name design-d-eps0.05-noise-none --seeds 0-249 --arms D --noise none --jobs 30",
+  "seeds": {
+    "first": 0,
+    "last": 249,
+    "n": 250,
+    "split": "design"
+  },
+  "arms": [
+    "D"
+  ],
+  "modes": [
+    "reactive",
+    "non_reactive"
+  ],
+  "epsilon": 0.05,
+  "latency": "work",
+  "noise": "none",
+  "config_sha256": {
+    "config/exid_merge.yaml": "bfef3cdd310fa812efb2de89b9c97ba94c550dfbf3d0ab51a8e71e0dda33af57",
+    "config/idm_params.yaml": "2f8dbb18f5d5904f27bbf7df24c70263f6fe7aeb233d0d23af856ef06a220ba3",
+    "config/margins.yaml": "4ad376c017edad2d1b34e12c75c057f0e9948539a87a1a79668545796d95ef30",
+    "config/prediction_error.yaml": "8058fa273214fa0a2c566b7fd2b96e1c06e01937f1eec63af9df5559e55c09be",
+    "config/rss.yaml": "fa28254af439ff037808dea767e969c0ac4dec59af571fc550203bab8f434a2b",
+    "config/exid_scenes.yaml": "dc588dca8763e046f3cc94b9c88ab785b9c99ca82f344e0d0b9d2e1fcece0fb8",
+    "config/frozen_v1.yaml": "93f7774324766453fcb2781ae5b2615694798c5826a6015b4c6fd2d34686d6bd",
+    "scenarios/manifest.yaml": "1dfda0685960713601774a5b64779ca72bb10a5c2011b42df7eba5df23b15907"
+  },
+  "python": "3.12.16",
+  "numpy": "2.5.3",
+  "casadi": "3.8.0",
+  "blas_threads": "1",
+  "platform": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "jobs": 30,
+  "started": "2026-12-01T10:17:17+00:00",
+  "finished": "2026-12-01T10:33:05+00:00"
+}
