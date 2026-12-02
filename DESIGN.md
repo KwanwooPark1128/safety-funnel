@@ -786,8 +786,8 @@ Questions the development run must answer before any of it is reused:
 | 3a | ~~RSS fault judge, scored against real drivers~~ — done (§9.2) | owner |
 | 4 | Design seeds 0–249 × 2 modes: A/B/C run (PR #6, at 778f870) but to be rerun — the 400 m road made phantom collisions (§10); then D (`--arms D`); the 14 batches and their checks: `docs/tasks/2026-12-01-design-batches.md`; diagnostics §9.6 | contributors (committed commands) |
 | 5 | ε sweep × latency off/on → the §9.5 figure | contributors |
-| 6 | Decide, with reasons, whether C's method changes (§12); declare it before the freeze | owner |
-| 7 | Freeze tag → held-out once → S1–S8 | owner |
+| 6 | ~~Decide whether C's method changes~~ — decided 2026-12-02: **no change.** The design runs pointed to S2 failing (C at fault in 3.6% of runs, B in 0.0%); C is tested as declared, and the fail-safe check (§12) is future work, not a new version | owner |
+| 7 | Freeze — done 2026-12-02, tag `frozen-v1` (`config/frozen_v1.yaml`, `tests/test_frozen.py`) → held-out once (`docs/tasks/2026-12-02-held-out-batches.md`) → S1–S8; S5 needs its own tool and the exiD recordings | owner; runs by contributors |
 | 8 | 6-page report, 5-minute video, presentation | all |
 
 **Open to contributors and AI agents now** (no core changes; AGENTS.md):

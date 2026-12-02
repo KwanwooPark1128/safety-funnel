@@ -21,11 +21,16 @@ def _runner():
     return mod
 
 
-def test_seeds_run_only_where_the_manifest_lets_them():
+def test_seeds_run_only_where_the_manifest_lets_them(monkeypatch):
+    import src.sim.batch as batch
     assert check_seeds([0, 249]) == "design"
     assert split_of(1000) == "held_out" and split_of(7000) == "funnel_holdout"
+    # Held-out seeds wait for the freeze (config/frozen_v1.yaml), and then run.
+    monkeypatch.setattr(batch, "frozen", lambda: False)
     with pytest.raises(ValueError, match="frozen"):
         check_seeds([1000])
+    monkeypatch.setattr(batch, "frozen", lambda: True)
+    assert check_seeds([1000, 1299]) == "held_out"
     with pytest.raises(ValueError, match="open-loop"):
         check_seeds([7000])
     with pytest.raises(ValueError, match="no split"):

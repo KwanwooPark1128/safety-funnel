@@ -1,104 +1,132 @@
-# FROZEN PARAMETERS -- NOT YET FROZEN.
+# FROZEN -- 2026-12-02, tag `frozen-v1`.
 #
 # DESIGN.md section 9.3, freeze protocol:
 #   tune on the design split -> commit and TAG this file -> only then run held-out.
 #
-# Week 12 writes this file for real. It is committed empty now so the protocol is
-# visible in the repository from the start, and so `git log` on this one path
-# shows exactly when the freeze happened and what changed after it. If anything
-# in here moves after the held-out run, that fact goes in the report and the
-# seeds are regenerated.
+# This is the method the held-out seeds (1000-1299) test, once. Every value
+# below is read from the code and config at the tag; config/constants.md gives
+# its source. If anything here moves after the held-out run, the report says
+# so and the seeds are regenerated (DESIGN.md section 9.3).
+#
+# Decision at the freeze. The design runs (results/runs/design-*, PR #10)
+# showed C merging more often than B but at fault more often (eps 0.05: 3.6% of
+# runs against 0.0%), which points to S2 failing. C is tested as declared, NOT
+# changed after seeing that: a fail-safe check before committing to a merge
+# (DESIGN.md section 12) is left as future work, not a new version.
 
-frozen: false
-frozen_at: null          # ISO date, filled at freeze
-frozen_commit: null      # the tag that marks the freeze
-tuned_on: design         # which split these came from; must stay `design`
+frozen: true
+frozen_at: 2026-12-02
+frozen_commit: frozen-v1     # the git tag on the commit that set this file
+tuned_on: design             # which split these came from; must stay `design`
 
-# --- measured tracking-error margin (week 6-7) ---
-# This block used to hold kappa_margin, friction_polygon_sides and
-# speed_trust_region. Those belonged to the abandoned SCP/QP funnel and are
-# gone with it -- see src/funnel/__init__.py. What replaces them is a chance
-# constraint: the bound is a quantile of a measured error distribution, and
-# epsilon (the exceedance we allow) is a swept axis, not a tuned number.
-funnel:
-  epsilon: null                # swept over 0.20 / 0.10 / 0.05 / 0.01
-  lateral_bound: null          # [m] fitted, src/funnel/fit.py
-  longitudinal_bound: null     # [m] fitted separately; expected to dominate
+# --- what is judged (DESIGN.md section 9.4) ---
+judged:
+  arms: [A, B, C, D]
+  epsilon: 0.05                # S1-S8; the sweep is 0.20 / 0.10 / 0.05 / 0.01
+  noise: large                 # none and small are sensitivity runs
+  latency: work                # D also without, as the "compute for free" point
+  traffic_modes: [reactive, non_reactive]
 
-# --- planner (week 3) ---
-# Structure is defensible, the numbers are not: the weights are a tuning
-# outcome on the design split and config/constants.md records them as CHOSEN.
-# Normalisation happens before weighting, so these read as relative importance
-# (src/planner/cost.py).
+# --- margins: config/margins.yaml (make margin at 0253f72) ---
+# Each source at its 1 - eps/2 quantile, union bound; B one constant, C per
+# look-ahead, D C's rule with its own tracking error. From the TRAINING exiD
+# recordings and the design simulation; the held-out ones are left to test it.
+margins:
+  file: config/margins.yaml
+  sha256: 4ad376c017edad2d1b34e12c75c057f0e9948539a87a1a79668545796d95ef30
+  epsilons: [0.20, 0.10, 0.05, 0.01]
+  prediction_error_sha256: 8058fa273214fa0a2c566b7fd2b96e1c06e01937f1eec63af9df5559e55c09be
+
+# --- grid planner, arms A-C (src/planner/) ---
 planner:
-  # Covers the longest manoeuvre on the grid, the 6.3 s median human lane change
-  # (Lecture 2/3 p.30). Was 4.0, justified only by a slide example.
   horizon_s: 7.0
   rate_hz: 10.0
-  method: grid                 # cem lands week 7; one iteration reproduces grid
+  method: grid
   weights: {merge: 4.0, speed: 1.0, comfort: 1.0, time: 0.5}
-  # MEASURED rungs (exiD, config/exid_merge.yaml); src/planner/candidates.py.
-  transition_times_s: [2.5, 4.1, 6.3]      # floor+margin / exiD p5 / exiD p50
-  speed_offsets_mps: [-7.2, -2.7, -0.8, 0.9, 3.7]   # exiD p5..p95 of ego - leader
-  # Trajectory stitching, Apollo defaults (src/sim/loop.py). A lane change in
-  # progress is finished on its original schedule or abandoned, never restarted
-  # (candidates.generate, carry).
-  stitch: {lateral_m: 0.5, longitudinal_m: 2.5}
-  commit_to_lane_change: true
+  jerk_ref: 2.0
+  urgency_cap: 20.0
+  transition_times_s: [2.5, 4.1, 6.3]              # exiD-measured rungs
+  speed_offsets_mps: [-7.2, -2.7, -0.8, 0.9, 3.7]  # exiD p5..p95 of ego - leader
+  include_stop: true
+  stitch: {lateral_m: 0.5, longitudinal_m: 2.5}    # Apollo defaults
+  commit_to_lane_change: true                      # carry: finish or abandon
 
-# --- tracker (week 3) ---
-# DECIDED: Stanley + PI, 50 Hz (src/tracker/__init__.py). Stanley won on
-# defensibility -- LQR's Q and R are a design choice, not a property of the car,
-# and the worst-case rate they imply moves 3.7x across reasonable weightings
-# (tools/tracker_rate_sweep.py). Q and R stay recorded below because the lecture
-# eigenvalue reproduction in tests/test_eigenvalues.py is stated for them; they
-# no longer configure the tracker.
+# --- arm D (src/planner/nlp.py, src/sim/loop.py arm_d_planner) ---
+arm_d:
+  model: kinematic_bicycle_rates                   # repository bicycle + jerk, steering rate
+  node_spacing_s: 0.1                              # the planning period
+  integrator: rk4
+  ipopt: defaults                                  # tol 1e-8, max_iter 3000, constr_viol_tol 1e-4
+  inequality_tightening: 1.0e-4                    # = constr_viol_tol
+  one_solve_per_gap: true
+  plan_deadline_s: 6.0                             # horizon - min_horizon_left, shared by the solves
+  time_term: lane_widths                           # held while any of the move is left
+
+# --- latency (src/sim/latency.py), counted work, measured idle, one thread ---
+latency:
+  mode: work
+  deadline_miss_policy: hold_previous_then_fallback_below_1s_horizon
+  arms_a_to_c: {seconds_fixed: 3.786e-3, seconds_per_work_unit: 3.824e-7,
+                seconds_per_traffic_unit: 5.570e-8}
+  arm_d: {seconds_fixed: 0.0, seconds_per_iteration: 2.4192e-3,
+          seconds_per_car_iteration: 1.3706e-4}
+  threads_per_planner: 1                           # OPENBLAS / OMP, Makefile
+
+# --- closed loop (src/sim/loop.py) ---
+loop:
+  plant_hz: 200.0
+  tracker_hz: 50.0
+  planner_hz: 10.0
+  t_max_s: 19.6
+  observe_after_merge_s: 7.0
+  min_horizon_left_s: 1.0
+
+# --- road and scenes (src/road/road.py, src/sim/scene.py) ---
+road:
+  length_m: 1044.0             # drop_at + v_max_abs * t_max: no run reaches the end
+  drop_at_m: 260.0
+  through_lanes: 3
+  lane_width_m: 3.5
+scenes:
+  traffic_stretch_m: 400.0
+  exid_scenes_sha256: dc588dca8763e046f3cc94b9c88ab785b9c99ca82f344e0d0b9d2e1fcece0fb8
+  exid_merge_sha256: bfef3cdd310fa812efb2de89b9c97ba94c550dfbf3d0ab51a8e71e0dda33af57
+  idm_params_sha256: 2f8dbb18f5d5904f27bbf7df24c70263f6fe7aeb233d0d23af856ef06a220ba3
+  manifest_sha256: 1dfda0685960713601774a5b64779ca72bb10a5c2011b42df7eba5df23b15907
+
+# --- tracker (src/tracker/) ---
+# Stanley + PI, 50 Hz. k: largest on {0.5..3} with <= 5% overshoot from a 1 m
+# offset, 8-24 m/s, through the plant (tests/test_tracker.py).
 tracker:
   kind: stanley_pi
   rate_hz: 50.0
-  # k: largest on {0.5..3} with <= 5% overshoot from a 1 m offset, 8-24 m/s,
-  # through the plant (tests/test_tracker.py). 1.0 with the measured 0.2 s
-  # actuator (2.0 under the old uncited 80 ms). k_soft keeps low speed finite;
-  # the 5 m/s low-speed switch was dropped: runs below 5 m/s are voided anyway.
   stanley: {k: 1.0, k_soft_mps: 1.0, feedforward: kinematic}
   speed_pi: {kp: 1.0, ki: 0.2}
-  Q: [[1.0, 0.0, 0.0, 0.0],
-      [0.0, 0.0, 0.0, 0.0],
-      [0.0, 0.0, 1.0, 0.0],
-      [0.0, 0.0, 0.0, 0.0]]
-  R: [[1.0]]
 
 # --- plant (src/sim/plant.py) ---
 plant:
   model: dynamic_bicycle
   rate_hz: 200.0
   integrator: rk4
-  # MEASURED on a production car: Costley et al., arXiv:1708.07771 (2017), Ford
-  # Focus Electric, first-order fit to step responses. Second cited setting,
-  # reported alongside: Autoware simple_planning_simulator default, 0.27 s lag
-  # + 0.24 s dead time. Not swept over invented values.
-  steering_lag_s: 0.2
+  steering_lag_s: 0.2          # Costley et al. 2017, Ford Focus Electric
   steering_dead_time_s: 0.0
-  steer_rate_limit: true       # delta_rate_max, same as the planner's envelope
-  tyre_saturation: true        # tanh to mu*Fz, with friction-circle combined slip
+  steer_rate_limit: true
+  tyre_saturation: true
 
 # --- sensor (src/sim/sensor.py) ---
-# Pose noise only. "large" = Reid et al. 2019 freeway 95% bounds / 1.96;
-# "small" = half. Swept, all three reported; "none" is the idealised reference.
 measurement_noise:
   levels: [none, small, large]
-  primary: large               # S1-S8 are judged at this level (DESIGN.md section 9.4), declared 2026-11-30
+  primary: large               # Reid et al. 2019 freeway 95% bounds / 1.96
   large_sigma: {lateral_m: 0.102, longitudinal_m: 0.245, heading_deg: 0.260}
-  correlation_time_s: 0.0      # white; an open item
+  correlation_time_s: 0.0
 
-# --- latency injection (src/sim/latency.py) ---
-# Deterministic, not wall-clock: delay = work_units * seconds_per_work_unit,
-# rounded up to plant ticks. Wall-clock is logged; p99 is what the report quotes.
-latency:
-  mode: work
-  # delay = fixed + work * per_unit + traffic_work * per_traffic_unit;
-  # tools/latency_calibrate.py, reference machine, idle, refitted 2026-11-30
-  seconds_fixed: 3.786e-3
-  seconds_per_work_unit: 3.824e-7
-  seconds_per_traffic_unit: 5.570e-8
-  deadline_miss_policy: hold_previous_then_fallback_below_1s_horizon
+# --- evaluation (src/eval/rss.py) ---
+evaluation:
+  safety: rss_calibrated       # ego at fault where less safe than 95% of exiD drivers in the role
+  rss_sha256: fa28254af439ff037808dea767e969c0ac4dec59af571fc550203bab8f434a2b
+  statistics: paired_bootstrap_over_seeds
+
+# --- environment ---
+environment:
+  requirements_lock_sha256: d0cea83ea9f026182f1d5a5620d4932a7d28161173329c9929b809fef52bf1a6
+  python: "3.12"
