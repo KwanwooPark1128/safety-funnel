@@ -38,7 +38,7 @@ git checkout main && git pull --ff-only
 git describe --tags --abbrev=0             # must print: frozen-v1
 grep '^frozen:' config/frozen_v1.yaml      # must print: frozen: true
 make venv                                  # casadi 3.8.0 | numpy 2.5.3
-make test 2>&1 | tail -1                   # must say: 321 passed
+make test 2>&1 | tail -1                   # must say: N passed, nothing failed (321 or more)
 ```
 
 Then the same reproducibility check as last time (about 10 minutes); both
@@ -119,7 +119,16 @@ Open the pull request (description per section 5).
 
 ## 3. Phase 2 — the rest (about 2 days with 6 jobs)
 
-Back on `main`, same checks as in section 0 (`frozen-v1`, `frozen: true`), then:
+Back on `main`, same checks as in section 0 (`frozen-v1`, `frozen: true`, tests pass).
+`main` may have moved on since phase 1 (new tools, tests, reports); that is fine
+as long as nothing the simulation uses changed since the freeze. This must
+print nothing:
+
+```bash
+git diff --stat frozen-v1 HEAD -- src config scenarios Makefile requirements.lock
+```
+
+If it prints anything, stop and report. Otherwise:
 
 ```bash
 nohup bash ~/run_held_out.sh rest > ~/held_out_rest.log 2>&1 &
@@ -161,12 +170,32 @@ git add results/runs/heldout-* && git commit -m "Held-out sweep, noise and laten
 Include: the `make test` line, both MATCH lines, the machine (`nproc`, CPU),
 and the START/DONE lines of the log.
 
-## 6. One more question for the owner: the exiD data
+## 6. S5 — the margin exceedance test, run once (about 10–20 minutes)
 
-S5 (does the margin hold on data it was not fitted on) needs the raw exiD
-recordings. Please tell the owner whether the exiD dataset is on this machine,
-where, and how many recordings (`*_tracks.csv`) it has. Do NOT copy it into the
-repository or upload it anywhere (licence; AGENTS.md rule 6).
+S5 asks whether the measured margin holds on data it was not fitted on
+(`tools/margin_exceedance.py` says exactly how). It needs the raw exiD
+recordings, which are on this machine. It can run any time after the freeze;
+while held-out batches are running, give it few workers.
+
+```bash
+cd ~/safety-funnel && git checkout main && git pull --ff-only
+git diff --stat frozen-v1 HEAD -- src config scenarios Makefile requirements.lock   # must print nothing
+~/.venvs/safety-funnel/bin/python tools/margin_exceedance.py --root /path/to/exiD --workers 2 \
+    --out results/$(date +%Y-%m-%d)-s5-margin-exceedance.md
+```
+
+`/path/to/exiD` is the folder that holds `data/NN_tracks.csv`. The tool refuses
+to overwrite an existing report: **run it once.** If it stops with an error,
+report it; do not change anything and run again. Commit only the report, on its
+own branch, and open a pull request:
+
+```bash
+git checkout -b s5-$(date +%Y%m%d) && git add results/*-s5-margin-exceedance.md
+git commit -m "S5: margin exceedance on held-out data" && git push -u origin HEAD && git checkout main
+```
+
+Never copy the exiD data into the repository or upload it anywhere (licence;
+AGENTS.md rule 6).
 
 ## What not to do
 

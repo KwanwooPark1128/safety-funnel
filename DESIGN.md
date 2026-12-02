@@ -368,7 +368,13 @@ from the TRAINING exiD recordings. Longitudinal margin at ε = 0.05:
 
 **Testing the margin (S5).** Exceedance is tested once, after the freeze:
 prediction on the held-out exiD recordings, tracking on the reserved
-trajectories (seeds 7000–7059).
+trajectories (seeds 7000–7059). How, declared before the run
+(`tools/margin_exceedance.py`): each source against its own part of the margin;
+for each hold-out seed the arm's planner plans from an exiD-drawn start and the
+plant follows it with noise `large`; at every look-ahead the longitudinal
+exceedance is bounded by tracking + prediction (union bound), the lateral one
+is the tracking exceedance; S5 passes at ε = 0.05 if the worst look-ahead stays
+at or below 5% on both.
 
 ---
 
