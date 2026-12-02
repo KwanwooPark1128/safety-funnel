@@ -273,10 +273,13 @@ def crossings(runs: dict, resamples: int, rng: np.random.Generator) -> list[str]
         abc, d = runs.get(("abc", e, "")), runs.get(("d", e, ""))
         if abc is None:
             continue
-        for other, R2 in (("B", abc), ("D", d)):
+        pairs = [("B", "B", abc), ("D", "D", d)]
+        if e == EPS:
+            pairs.append(("D", "D, latency off", runs.get(("d", e, "latency-zero"))))
+        for other, label, R2 in pairs:
             if R2 is None:
                 continue
-            row = [f"| {e:.2f} | C - {other} "]
+            row = [f"| {e:.2f} | C - {label} "]
             for metric in (merged, at_fault):
                 diff = (abc.array("C", metric) - R2.array(other, metric)).mean(axis=0)
                 idx = rng.integers(0, diff.size, size=(resamples, diff.size))
@@ -337,6 +340,10 @@ def report(args, meta: dict, runs: dict) -> str:
     a_same = [e for e in EPSILONS if ("abc", e, "") in runs and
               all(runs[("abc", e, "")].rows[k]["outcome"] == core.rows[k]["outcome"]
                   for k in core.rows if k[0] == "A")]
+    zero = runs.get(("abc", EPS, "latency-zero"))
+    if zero is not None:
+        same = sum(zero.rows[k]["outcome"] == core.rows[k]["outcome"] for k in zero.rows)
+        L += ["", f"A-C with latency off: the same outcome as with latency on in {same} of {len(zero.rows)} runs."]
     L += ["", f"Arm A has no margin, so its runs must not depend on eps: outcomes identical to eps 0.05 at "
               f"eps {', '.join(f'{e:.2f}' for e in a_same)}.",
           "", "The figure is not split by traffic density: DESIGN.md section 12 allows a dense/sparse split only "
