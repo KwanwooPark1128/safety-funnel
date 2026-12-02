@@ -1,8 +1,26 @@
 \section{Diagnosis and discussion}\label{sec:diagnosis}
-% Design-split findings below are rerun on the held-out runs before they are claimed.
+% Held-out numbers: results/2026-12-03-c-fault-diagnosis-heldout.md, results/2026-12-03-d-fault-diagnosis-heldout*.md.
+% Design-split numbers: results/2026-12-02-c-fault-diagnosis.md, results/2026-12-02-search-or-margin-latency-{work,zero}.md.
 
-\paragraph{Why C is at fault.} \heldout{rerun of \filepath{tools/fault\_diagnosis.py} on the held-out runs.} On the design split, C was at fault in 18 of 500 runs at $\eps=0.05$ and B in none. In 10 of them C crossed into the target lane 4.5--5.5\,m behind the car ahead, in 6 others 7--10\,m ahead of the car behind, where 95\% of exiD drivers keep more; B merged without fault in every one of the same 18 scenes. The mechanism is the margin's shape: C's longitudinal margin is 0.13\,m at 0.5\,s and 0.61\,m at 1\,s, B's is 11.47\,m at every look-ahead, so only C may take a gap of a few metres. A margin that covers the errors of prediction and tracking does not cover the distance people consider courteous.
+\paragraph{Why C is at fault.} On the held-out split C was at fault in 10 runs, from 6 scenes; in every one of them B merged without fault. The faults were of three kinds, and a run can have more than one:
+\begin{itemize}
+\item In 6 runs C crossed into the target lane too close behind the car ahead. Its unsafety at that moment was 9.6--15.0, against 8.3 for 95\% of exiD's drivers.
+\item In 6 runs it then followed too closely.
+\item In 2 runs it cut in too close ahead of the car behind (13.8 and 14.4, against 12.9).
+\end{itemize}
+These scenes start with the leader a median 9.5\,m ahead of the ego, against 82.8\,m in the others. The design split showed the same pattern: C was at fault in 18 of 500 runs, and in 16 of them it cut in 4.5--10\,m from a neighbour.
 
-\paragraph{Search or margin?} \heldout{rerun of \filepath{tools/search\_or\_margin.py}.} Where D merged and C did not (13 design runs each with and without delay), D's merging plan was put through C's checks at D's state, and C's grid was asked at the same state. In most cases C's grid would have merged there too: C had lost earlier, on the way to a different state (8 and 7 of 13). C's search was the bottleneck in 0 and 2 of 13; in the rest C's longitudinal margin, 0.1--0.4\,m larger than D's, forbade the merge.
+The mechanism is the shape of the margin. C's longitudinal margin is 0.13\,m at 0.5\,s and 0.61\,m at 1\,s, while B's is 11.47\,m at every look-ahead, so only C may take a gap of a few metres. A margin that covers the errors of prediction and tracking does not cover the distance people consider courteous.
 
-\paragraph{What fidelity buys.} Model fidelity shrinks the tracking part of the margin from 0.41--0.48\,m to 0.03\,m (Figure~\ref{fig:margins}), but the prediction of other cars is most of either margin. \heldout{The price: D's planning time and its outcomes with and without delay.}
+\paragraph{Search or margin?} This check replays episodes, so it was run on the design split only; held-out scenes are not rerun. There were 13 runs where D merged and C did not, both with and without delay. For each, D's merging plan was put through C's checks at D's state, and C's grid was asked to plan at that same state.
+\begin{itemize}
+\item In most cases C's grid would have merged there too (8 and 7 of 13). C had lost earlier, on its way to a different state.
+\item C's search was the bottleneck in 0 and 2 of 13.
+\item In the rest, C's longitudinal margin, 0.1--0.4\,m larger than D's, forbade the merge.
+\end{itemize}
+
+\paragraph{What fidelity buys, and what it costs.} Model fidelity shrinks the tracking part of the margin from 0.41--0.48\,m to 0.03\,m (Figure~\ref{fig:margins}). But the prediction of other cars is most of either margin, so D's margin is barely smaller than C's. The cost is time. D's plans take effect seconds late, which costs it 10.3\,pp of merges.
+
+Even without the delay, D is at fault more often than C (5.7\% against 1.7\%). The cause is mostly one: 24 of its 34 at-fault runs cut in too close ahead of the car behind. An optimiser places the car where its constraints just allow. With a margin of decimetres, that is closer than people keep.
+
+The two findings are one finding. The margin's near-term part, not the planning model, decides how close a car cuts in. Fidelity spent on the model leaves that part almost unchanged.

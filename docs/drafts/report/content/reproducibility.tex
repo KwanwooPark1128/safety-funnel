@@ -9,6 +9,7 @@ Environment and tests & \texttt{make venv}; \texttt{make test}\\
 Margins (Figure~\ref{fig:margins}) & \texttt{make margin}\\
 A held-out batch & \texttt{make batch ARGS="--name heldout-abc-eps0.05 --seeds 1000-1299 --epsilon 0.05"}\\
 Arm D & the same with \texttt{--arms D}\\
+Verdicts, Figure~\ref{fig:tradeoff} & \texttt{python tools/pass\_criteria.py --prefix heldout}\\
 Margin exceedance (S5) & \texttt{python tools/margin\_exceedance.py --root <exiD>}\\
 Diagnoses & \texttt{tools/fault\_diagnosis.py}, \texttt{tools/search\_or\_margin.py}\\\bottomrule
 \end{tabular}

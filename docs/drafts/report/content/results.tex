@@ -1,15 +1,95 @@
 \section{Results}\label{sec:results}
-% Filled from the held-out runs (PR #11, PR #12) once they are verified and merged.
-% Every number below cites its run file.
+% Every number in this section is in results/2026-12-03-pass-criteria.md (tools/pass_criteria.py),
+% computed from the held-out runs of PR #11 and PR #12 at frozen-v1.
+
+All results are from the held-out split: 300 scenes, each in both traffic modes, 600 runs per arm and setting. Rates pool the two modes; intervals are 95\% paired-bootstrap intervals over scenes.
 
 \subsection{Where the trade stops paying}\label{sec:tradeoff}
-\heldout{Figure: at-fault rate against merge rate, each arm a curve over $\eps$, D with and without delay, one panel per traffic mode; where B and C cross.}
+Figure~\ref{fig:tradeoff} puts every arm on both axes at once. With its compute charged, D is dominated at every $\eps$: C merges 10.5--13.0\,pp more often and is at fault 5.3--7.3\,pp less often, and every paired interval excludes zero. Removing D's delay moves it 10.3\,pp to the right but hardly down. Against that D, C merges as often ($+2.7$\,pp, $[-0.3, 5.7]$) and is at fault less often ($-4.0$\,pp, $[-6.5,-1.8]$).
+
+Against the constant margin, C merges more at every $\eps$ ($+2.5$ to $+8.0$\,pp, all intervals above zero). What it pays for that depends on $\eps$:
+\begin{itemize}
+\item At $\eps=0.20$ both arms are at fault in 2.5\% of runs, so C gets the extra merges for free.
+\item At $\eps=0.05$ C is at fault in 1.7\% of runs (10 runs from 6 scenes) and B in none ($+1.7$\,pp, $[0.5, 3.2]$).
+\item At the safe end the curves meet. C at $\eps=0.01$ (88.5\% merged, 0.3\% at fault) cannot be told apart from B at $\eps=0.10$ (88.7\%, 0.7\%).
+\end{itemize}
+Only B reaches zero at-fault runs, at 86.3\% merged. The trade therefore stops paying where at-fault runs must be fewer than about one in two hundred. There C's margin is 32.9\,m at 7\,s, but still under a metre in the first second (0.88\,m at 1\,s).
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=.78\linewidth, height=6.2cm, font=\footnotesize,
+  xlabel={merged [\% of runs]}, ylabel={ego at fault [\% of runs]},
+  xmin=72, xmax=96, ymin=-0.5, ymax=16, grid=major, grid style={gray!20},
+  legend style={at={(0.02,0.98)}, anchor=north west, font=\scriptsize, cells={anchor=west}},
+  error bars/error bar style={thin, opacity=.45}]
+\pgfplotsset{every axis plot/.append style={thick, mark size=1.8pt,
+  error bars/.cd, x dir=both, x explicit, y dir=both, y explicit}}
+\addplot[black, only marks, mark=x] table[x=x, y=y, x error plus=xp, x error minus=xm, y error plus=yp, y error minus=ym] {
+x y xp xm yp ym
+86.7 12.0 3.0 3.2 3.5 3.3
+};
+\addlegendentry{A, no margin}
+\addplot[blue!70!black, mark=square*] table[x=x, y=y, x error plus=xp, x error minus=xm, y error plus=yp, y error minus=ym] {
+x y xp xm yp ym
+88.7 2.5 2.8 3.0 1.7 1.5
+88.7 0.7 3.0 3.0 0.8 0.7
+86.3 0.0 3.5 3.6 0.0 0.0
+80.5 0.0 4.2 4.5 0.0 0.0
+};
+\addlegendentry{B, constant margin}
+\addplot[red!75!black, mark=*] table[x=x, y=y, x error plus=xp, x error minus=xm, y error plus=yp, y error minus=ym] {
+x y xp xm yp ym
+91.2 2.5 2.8 3.0 1.8 1.5
+91.8 1.7 2.9 3.0 1.5 1.2
+91.5 1.7 2.8 3.2 1.5 1.2
+88.5 0.3 3.3 3.7 0.7 0.3
+};
+\addlegendentry{C, measured margin}
+\addplot[green!45!black, mark=triangle*] table[x=x, y=y, x error plus=xp, x error minus=xm, y error plus=yp, y error minus=ym] {
+x y xp xm yp ym
+78.8 9.8 4.0 4.0 3.2 2.8
+79.0 7.7 4.0 4.2 2.6 2.5
+78.5 7.0 4.2 4.3 2.7 2.5
+78.0 6.5 4.3 4.3 2.8 2.5
+};
+\addlegendentry{D, latency on}
+\addplot[green!45!black, only marks, mark=triangle, mark size=2.6pt] table[x=x, y=y, x error plus=xp, x error minus=xm, y error plus=yp, y error minus=ym] {
+x y xp xm yp ym
+88.8 5.7 2.7 3.0 2.5 2.4
+};
+\addlegendentry{D, latency off ($\eps=0.05$)}
+\node[font=\scriptsize, red!75!black, anchor=south west] at (axis cs:91.2,2.5) {0.20};
+\node[font=\scriptsize, red!75!black, anchor=west] at (axis cs:91.8,1.5) {0.10, 0.05};
+\node[font=\scriptsize, red!75!black, anchor=north west] at (axis cs:88.5,0.3) {0.01};
+\node[font=\scriptsize, blue!70!black, anchor=south east] at (axis cs:88.7,2.5) {0.20};
+\node[font=\scriptsize, blue!70!black, anchor=south east] at (axis cs:80.5,0.0) {0.01};
+\end{axis}
+\end{tikzpicture}
+\caption{The conclusion figure, declared before any result: held-out runs, both traffic modes, each curve over $\eps=0.20, 0.10, 0.05, 0.01$ (labels give $\eps$). Lower and further right is better. Bars are 95\% bootstrap intervals of each rate; the paired differences in the text are tighter, because the arms share their scenes.}
+\label{fig:tradeoff}
+\end{figure}
 
 \subsection{Pass criteria}\label{sec:verdicts}
-\heldout{Table: S1--S8 verdicts with McNemar tests, discordant pairs and Holm-corrected p-values; S5 from the margin exceedance report.}
+Table~\ref{tab:verdicts} gives the verdicts at the declared operating point. They are read from the point estimates, as the criteria are worded. The tests compare arms within each scene, counting a scene once over its two modes, and are Holm-corrected over the three declared pairs.
 
-\subsection{Compute}\label{sec:compute}
-\heldout{Planning time of C and D (counted delay and single-process wall time); D with and without its delay.}
+\begin{table}[t]
+\centering\small\renewcommand{\arraystretch}{1.12}
+\caption{Verdicts on the held-out split ($\eps=0.05$, large noise, latency on). ``Scenes $x{:}y$'': scenes where the first-named arm's count is higher or lower. $p$: exact test, Holm-corrected over the three declared pairs.}\label{tab:verdicts}
+\begin{tabular}{@{}lp{.70\linewidth}l@{}}\toprule
+\textbf{ID} & \textbf{Measured} & \textbf{Verdict}\\\midrule
+S1 & at fault: A 12.0\%, B 0.0\%; scenes 44:0, $p<10^{-12}$ & pass\\
+S2 & merged: C 91.5\%, B 86.3\% (scenes 31:7, $p=3.5\cdot10^{-4}$); at fault: C 1.7\%, B 0.0\% (scenes 6:0, $p=0.063$; 0.031 before correction) & \textbf{fail}\\
+S3 & collisions: C 1.0\%, D 6.5\%, difference $-5.5$\,pp $[-7.5,-3.7]$ against a limit of $+1.0$; merged C/D $=1.17$ $[1.10, 1.24]$ against 0.95 & pass\\
+S4 & largest counted delay per run, 99th percentile: C 30\,ms, D 5.27\,s (1/175) & pass\\
+S5 & margin exceedance on the hold-out trajectories \heldout[pending] & \\
+S6 & merged in reactive traffic: A 93.3\%, B 90.7\%, C 92.7\%, D 82.3\% & \textbf{fail} (D)\\
+S7 & seeds 0--9 rerun at \texttt{frozen-v1} on a second machine: 60/60 and 20/20 outcomes identical & pass\\
+S8 & C's merge lead over D is larger in non-reactive than in reactive traffic ($+15.7$ against $+10.3$\,pp, difference $[-9.0,-1.7]$); its at-fault lead does not differ ($[-3.7, 1.0]$\,pp) & reported\\\bottomrule
+\end{tabular}
+\end{table}
 
-\subsection{Sensitivity to sensor noise}
-\heldout{Merge and at-fault rates at noise none, small and large, $\eps=0.05$.}
+S2 fails as worded. C merges more than B, as hypothesised, but C is at fault more often than B. That excess rests on six scenes against none; after the Holm correction ($p=0.063$) it cannot be told from chance at the 5\% level. The criterion asks for no more violations than B, however, and C has more, so we report S2 as failed. S6 fails for D alone, and through its compute: without the delay, D merges 94.7\% of reactive runs.
+
+\subsection{Compute and sensitivity}\label{sec:compute}
+A run's largest counted delay is 20\,ms for C at the median and 3.2\,s for D. D's plan is therefore often seconds old when it takes effect, and that costs it 10.3\,pp of merges (78.5\% with the delay, 88.8\% without). A--C's 20--30\,ms changes no outcome at all: with the delay removed, all 1800 A--C runs ended as before. Wall-clock times, taken with 30 runs in parallel, tell the same story (a run's 99th percentile, median over runs: C 27\,ms, D 11\,s) but are indicative only. Sensor noise hardly matters: across the three noise levels, no arm's merge or at-fault rate moves by more than 1.8\,pp.
