@@ -174,20 +174,41 @@ and the START/DONE lines of the log.
 
 S5 asks whether the measured margin holds on data it was not fitted on
 (`tools/margin_exceedance.py` says exactly how). It needs the raw exiD
-recordings, which are on this machine. It can run any time after the freeze;
-while held-out batches are running, give it few workers.
+recordings, so it runs on **the computer that has them** — not necessarily the
+one running the batches. Any OS works; it does not need the batches' machine.
+
+**Setup on that computer** (a fresh clone, or `git pull` an existing one):
 
 ```bash
-cd ~/safety-funnel && git checkout main && git pull --ff-only
+git clone https://github.com/KwanwooPark1128/safety-funnel.git && cd safety-funnel
+git log -1 --oneline                       # the commit that added this setup, or later
 git diff --stat frozen-v1 HEAD -- src config scenarios Makefile requirements.lock   # must print nothing
-~/.venvs/safety-funnel/bin/python tools/margin_exceedance.py --root /path/to/exiD --workers 2 \
-    --out results/$(date +%Y-%m-%d)-s5-margin-exceedance.md
 ```
 
-`/path/to/exiD` is the folder that holds `data/NN_tracks.csv`. The tool refuses
-to overwrite an existing report: **run it once.** If it stops with an error,
-report it; do not change anything and run again. Commit only the report, on its
-own branch, and open a pull request:
+Then a Python 3.12 environment with the pinned packages, outside the repository:
+- Linux, macOS or WSL: `make venv`, then use `~/.venvs/safety-funnel/bin/python`.
+- Windows without WSL: `py -3.12 -m venv %USERPROFILE%\venvs\safety-funnel`, then
+  `%USERPROFILE%\venvs\safety-funnel\Scripts\python -m pip install -r requirements.lock`,
+  and use that `python` (add `-X utf8` to every command below).
+
+Check the environment with the tool's own tests (must say `6 passed`):
+
+```bash
+python -m pytest -q tests/test_tool_margin_exceedance.py
+```
+
+**The one run** (`/path/to/exiD` is the folder that holds `data/NN_tracks.csv`
+and `maps/`; about 10–20 minutes):
+
+```bash
+python tools/margin_exceedance.py --root /path/to/exiD --out results/2026-12-DD-s5-margin-exceedance.md
+```
+
+(DD: today's date.) The tool refuses to overwrite an existing report: **run it
+once.** If it stops with an error, report it; do not change anything and run
+again. The report records the machine and the numpy/casadi versions; they must
+be numpy 2.5.3 and casadi 3.8.0. Commit only the report, on its own branch, and
+open a pull request:
 
 ```bash
 git checkout -b s5-$(date +%Y%m%d) && git add results/*-s5-margin-exceedance.md

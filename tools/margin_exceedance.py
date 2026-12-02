@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import platform
 import shlex
 import subprocess
 import sys
@@ -39,6 +40,7 @@ from pathlib import Path
 # One planner, one core, as every run (tools/run_batch.py).
 os.environ["OPENBLAS_NUM_THREADS"] = os.environ["OMP_NUM_THREADS"] = "1"
 
+import casadi  # noqa: E402
 import numpy as np  # noqa: E402
 import yaml  # noqa: E402
 from scipy.stats import beta  # noqa: E402
@@ -119,7 +121,9 @@ def report(argv, margins: dict, pred: np.ndarray, recs: list[int], trk: dict) ->
          f"- seeds: margin hold-out {HOLDOUT[0]}-{HOLDOUT[-1]} ({len(HOLDOUT)} trajectories per arm, "
          "sensor noise `large`)",
          f"- exiD held-out recordings: {recs} ({pred.shape[0]} prediction starts)",
-         f"- margins: `config/margins.yaml` (code_commit {margins.get('code_commit')})", "",
+         f"- margins: `config/margins.yaml` (code_commit {margins.get('code_commit')})",
+         f"- machine: {platform.platform()}; python {platform.python_version()}, numpy "
+         f"{np.__version__}, casadi {casadi.__version__} (pinned: numpy 2.5.3, casadi 3.8.0)", "",
          "Run once, after the freeze (DESIGN.md section 9.3). Exceedance in % of samples; "
          "brackets are 95% Clopper-Pearson intervals.", ""]
     for arm in ("C", "D"):
