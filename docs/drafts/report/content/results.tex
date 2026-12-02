@@ -17,46 +17,47 @@ Only B reaches zero at-fault runs, at 86.3\% merged. The trade therefore stops p
 
 \begin{figure}[t]
 \centering
+\tikzsetnextfilename{fig-tradeoff}
 \begin{tikzpicture}
 \begin{axis}[width=.78\linewidth, height=6.2cm, font=\footnotesize,
   xlabel={merged [\% of runs]}, ylabel={ego at fault [\% of runs]},
   xmin=72, xmax=96, ymin=-0.5, ymax=16, grid=major, grid style={gray!20},
   legend style={at={(0.02,0.98)}, anchor=north west, font=\scriptsize, cells={anchor=west}},
   error bars/error bar style={thin, opacity=.45}]
-\pgfplotsset{every axis plot/.append style={thick, mark size=1.8pt,
-  error bars/.cd, x dir=both, x explicit, y dir=both, y explicit}}
-\addplot[black, only marks, mark=x] table[x=x, y=y, x error plus=xp, x error minus=xm, y error plus=yp, y error minus=ym] {
-x y xp xm yp ym
-86.7 12.0 3.0 3.2 3.5 3.3
+\pgfplotsset{every axis plot/.append style={thick, mark size=1.8pt},
+  ebar/.style={error bars/.cd, x dir=both, x explicit, y dir=both, y explicit}}
+\addplot[black, only marks, mark=x, ebar] table[row sep=\\, x=x, y=y, x error plus=xp, x error minus=xm, y error plus=yp, y error minus=ym] {
+x y xp xm yp ym\\
+86.7 12.0 3.0 3.2 3.5 3.3\\
 };
 \addlegendentry{A, no margin}
-\addplot[blue!70!black, mark=square*] table[x=x, y=y, x error plus=xp, x error minus=xm, y error plus=yp, y error minus=ym] {
-x y xp xm yp ym
-88.7 2.5 2.8 3.0 1.7 1.5
-88.7 0.7 3.0 3.0 0.8 0.7
-86.3 0.0 3.5 3.6 0.0 0.0
-80.5 0.0 4.2 4.5 0.0 0.0
+\addplot[blue!70!black, mark=square*, ebar] table[row sep=\\, x=x, y=y, x error plus=xp, x error minus=xm, y error plus=yp, y error minus=ym] {
+x y xp xm yp ym\\
+88.7 2.5 2.8 3.0 1.7 1.5\\
+88.7 0.7 3.0 3.0 0.8 0.7\\
+86.3 0.0 3.5 3.6 0.0 0.0\\
+80.5 0.0 4.2 4.5 0.0 0.0\\
 };
 \addlegendentry{B, constant margin}
-\addplot[red!75!black, mark=*] table[x=x, y=y, x error plus=xp, x error minus=xm, y error plus=yp, y error minus=ym] {
-x y xp xm yp ym
-91.2 2.5 2.8 3.0 1.8 1.5
-91.8 1.7 2.9 3.0 1.5 1.2
-91.5 1.7 2.8 3.2 1.5 1.2
-88.5 0.3 3.3 3.7 0.7 0.3
+\addplot[red!75!black, mark=*, ebar] table[row sep=\\, x=x, y=y, x error plus=xp, x error minus=xm, y error plus=yp, y error minus=ym] {
+x y xp xm yp ym\\
+91.2 2.5 2.8 3.0 1.8 1.5\\
+91.8 1.7 2.9 3.0 1.5 1.2\\
+91.5 1.7 2.8 3.2 1.5 1.2\\
+88.5 0.3 3.3 3.7 0.7 0.3\\
 };
 \addlegendentry{C, measured margin}
-\addplot[green!45!black, mark=triangle*] table[x=x, y=y, x error plus=xp, x error minus=xm, y error plus=yp, y error minus=ym] {
-x y xp xm yp ym
-78.8 9.8 4.0 4.0 3.2 2.8
-79.0 7.7 4.0 4.2 2.6 2.5
-78.5 7.0 4.2 4.3 2.7 2.5
-78.0 6.5 4.3 4.3 2.8 2.5
+\addplot[green!45!black, mark=triangle*, ebar] table[row sep=\\, x=x, y=y, x error plus=xp, x error minus=xm, y error plus=yp, y error minus=ym] {
+x y xp xm yp ym\\
+78.8 9.8 4.0 4.0 3.2 2.8\\
+79.0 7.7 4.0 4.2 2.6 2.5\\
+78.5 7.0 4.2 4.3 2.7 2.5\\
+78.0 6.5 4.3 4.3 2.8 2.5\\
 };
 \addlegendentry{D, latency on}
-\addplot[green!45!black, only marks, mark=triangle, mark size=2.6pt] table[x=x, y=y, x error plus=xp, x error minus=xm, y error plus=yp, y error minus=ym] {
-x y xp xm yp ym
-88.8 5.7 2.7 3.0 2.5 2.4
+\addplot[green!45!black, only marks, mark=triangle, mark size=2.6pt, ebar] table[row sep=\\, x=x, y=y, x error plus=xp, x error minus=xm, y error plus=yp, y error minus=ym] {
+x y xp xm yp ym\\
+88.8 5.7 2.7 3.0 2.5 2.4\\
 };
 \addlegendentry{D, latency off ($\eps=0.05$)}
 \node[font=\scriptsize, red!75!black, anchor=south west] at (axis cs:91.2,2.5) {0.20};

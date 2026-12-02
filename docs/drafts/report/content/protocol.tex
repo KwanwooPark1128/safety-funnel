@@ -1,6 +1,6 @@
 \section{Experimental protocol}\label{sec:protocol}
 
-\paragraph{Conditions.} Each arm runs every scene in both traffic modes. The margin is swept over $\eps\in\{0.20, 0.10, 0.05, 0.01\}$ and reported at each, since a single operating point cannot show where a trade stops paying. Delay is applied (\emph{latency on}) and, as a reference, removed (\emph{latency off}); sensor noise is \emph{large} (the requirement), with \emph{none} and \emph{small} as sensitivity runs.
+\paragraph{Conditions.} Each arm runs every scene in both traffic modes. The margin is swept over $\eps = 0.20$, $0.10$, $0.05$ and $0.01$ and reported at each, since a single operating point cannot show where a trade stops paying. Delay is applied (\emph{latency on}) and, as a reference, removed (\emph{latency off}); sensor noise is \emph{large} (the requirement), with \emph{none} and \emph{small} as sensitivity runs.
 
 \paragraph{Splits and the freeze.} Scenes are drawn from seeds. Seeds 0--249 (the design split) were used for every development run; seeds 1000--1299 (the held-out split) were run once, after the method was frozen: \filepath{config/frozen\_v1.yaml}, tagged \texttt{frozen-v1}, records every setting with a hash of every input file, and a test fails if any of them changes. The design runs suggested that criterion S2 would fail; C was tested as declared rather than changed after seeing that. The margin's own check (S5) uses data no fit has seen: exiD's held-out recordings for prediction and seeds 7000--7059 for tracking.
 

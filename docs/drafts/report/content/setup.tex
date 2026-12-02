@@ -10,6 +10,7 @@
 
 \begin{figure}[t]
 \centering\small
+\tikzsetnextfilename{fig-road}
 \begin{tikzpicture}[x=1mm,y=1mm,>=Stealth,
   blk/.style={draw,rounded corners=1pt,minimum height=7mm,inner sep=2pt,align=center,font=\footnotesize}]
   % road
@@ -34,6 +35,7 @@
 \end{tikzpicture}
 
 \vspace{3mm}
+\tikzsetnextfilename{fig-loop}
 \begin{tikzpicture}[>=Stealth,node distance=4mm and 6mm,
   blk/.style={draw,rounded corners=1pt,minimum height=7mm,inner sep=3pt,align=center,font=\footnotesize}]
   \node[blk] (pl) {planner\\(A, B, C or D)\\10\,Hz};
