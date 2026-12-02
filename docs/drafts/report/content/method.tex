@@ -1,0 +1,70 @@
+\section{Method}\label{sec:method}
+
+Four arms share everything in Section~\ref{sec:setup} and differ only in the planning model and the margin:
+
+\begin{center}\small\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}llll@{}}\toprule
+\textbf{Arm} & \textbf{Planning model} & \textbf{Margin} & \textbf{Question it answers}\\\midrule
+A & point mass, grid search & none & Is a margin needed at all?\\
+B & point mass, grid search & one constant, measured & The honest cheap baseline\\
+C & point mass, grid search & measured, growing with look-ahead & Our proposal\\
+D & kinematic bicycle, NLP & measured the same way, its own & What does model fidelity buy?\\\bottomrule
+\end{tabular}\end{center}
+
+\subsection{The grid planner shared by A, B and C}
+Candidates combine a lateral quintic into the current or an adjacent lane, over three durations---4.1 and 6.3\,s, exiD's 5th and 50th percentile lane change, and 2.5\,s, a feasibility floor with margin---with a longitudinal quartic to one of five target speeds spanning exiD's 5th--95th percentile of ego-minus-leader speed, or to a stop~\cite{werling2010}. An envelope rejects what the plant cannot drive: curvature, steering rate, lateral acceleration ($\le 0.5\mu g$), the friction circle, speed and the road edges. A traffic check grows the ego's body by the arm's margin at each look-ahead $\tau$ and rejects any candidate that overlaps a car the ego is responsible for, each predicted at constant velocity. The cheapest survivor of a cost with four terms---urgency to merge, speed, comfort and time to complete the lane change, weighted 4:1:1:0.5---is driven; if none survives, the car holds its lane and brakes. A lane change already under way is finished on its original schedule or abandoned, never restarted.
+
+\subsection{The measured margin}\label{sec:margin}
+The longitudinal margin has two sources. \emph{Tracking}: plans at exiD's 5th, 50th and 95th percentile entry speeds, over every lane-change duration and three speed offsets, are followed by the plant and tracker at three sensor-noise levels, and the distance between car and plan is recorded at each look-ahead. \emph{Prediction}: the constant-velocity error of target-lane cars on the 75 training recordings of exiD (51\,667 starts). Each source is taken at its $1-\eps/2$ quantile per look-ahead and the two are added, so the sum is exceeded with probability at most $\eps$ (union bound). The lateral margin is the tracking part alone; traffic keeps its lane. Arm B takes each source pooled over the horizon instead: one number from the same data at the same $\eps$, 11.47\,m at $\eps=0.05$. B and C therefore differ in one thing only, whether the margin knows the look-ahead.
+
+Figure~\ref{fig:margins} shows the margins at $\eps=0.05$. Beyond 3\,s more than 90\% of C's margin is the prediction of other cars; the car's own tracking error is a few decimetres. Arm D's margin is built by the same rule from D's own plans, which the plant follows to within 0.03\,m: its margin is only 0.1--0.4\,m smaller than C's. That difference is the model error, in metres.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[name=total, width=.49\linewidth, height=52mm, xmin=0, xmax=7, ymin=0, ymax=23,
+  xlabel={look-ahead $\tau$ [s]}, ylabel={longitudinal margin [m]}, font=\footnotesize,
+  legend pos=north west, legend style={draw=none, fill=none, font=\scriptsize}, grid=major, grid style={black!8}]
+\addplot[PrimaryColor, very thick] coordinates {(0,0) (0.5,0.134) (1,0.606) (1.5,1.451) (2,2.387) (2.5,3.452) (3,4.807) (3.5,6.367) (4,7.986) (4.5,9.751) (5,11.863) (5.5,14.118) (6,16.379) (6.5,18.785) (7,21.546)};
+\addlegendentry{C (measured)}
+\addplot[black!55, thick, dashed] coordinates {(0,0) (0.5,0.129) (1,0.518) (1.5,1.178) (2,2.009) (2.5,3.029) (3,4.362) (3.5,5.91) (4,7.528) (4.5,9.301) (5,11.425) (5.5,13.693) (6,15.968) (6.5,18.388) (7,21.162)};
+\addlegendentry{D (measured, own)}
+\addplot[orange!80!black, thick] coordinates {(0,11.468) (7,11.468)};
+\addlegendentry{B (one constant)}
+\end{axis}
+\begin{axis}[at={(total.east)}, anchor=west, xshift=14mm, width=.49\linewidth, height=52mm, xmin=0, xmax=7, ymin=0, ymax=0.6,
+  xlabel={look-ahead $\tau$ [s]}, ylabel={tracking part [m]}, font=\footnotesize,
+  legend pos=north east, legend style={draw=none, fill=none, font=\scriptsize}, grid=major, grid style={black!8}]
+\addplot[PrimaryColor, very thick] coordinates {(0,0) (0.5,0.005) (1,0.09) (1.5,0.279) (2,0.386) (2.5,0.433) (3,0.464) (3.5,0.48) (4,0.483) (4.5,0.478) (5,0.468) (5.5,0.456) (6,0.442) (6.5,0.428) (7,0.414)};
+\addlegendentry{C, longitudinal}
+\addplot[black!55, thick, dashed] coordinates {(0,0) (0.5,0) (1,0.002) (1.5,0.006) (2,0.008) (2.5,0.01) (3,0.019) (3.5,0.023) (4,0.025) (4.5,0.028) (5,0.03) (5.5,0.031) (6,0.031) (6.5,0.031) (7,0.03)};
+\addlegendentry{D, longitudinal}
+\addplot[PrimaryColor, thin, dotted, mark=*, mark size=.8pt] coordinates {(0,0) (0.5,0.154) (1,0.442) (1.5,0.247) (2,0.217) (2.5,0.325) (3,0.169) (3.5,0.144) (4,0.162) (4.5,0.086) (5,0.075) (5.5,0.089) (6,0.088) (6.5,0.058) (7,0.049)};
+\addlegendentry{C = B, lateral}
+\end{axis}
+\end{tikzpicture}
+\caption{Margins at $\eps=0.05$ (\filepath{config/margins.yaml}). Left: the longitudinal margin of B, C and D; C's is 0.61\,m at 1\,s and 21.55\,m at 7\,s. Right: the part that is the car's own tracking error, small next to the prediction of other cars, and much smaller for D.}
+\label{fig:margins}
+\end{figure}
+
+\subsection{Arm D, held to the same exam}\label{sec:armd}
+Arm D optimises, per lane option, a kinematic bicycle whose acceleration and steering are integrated from jerk and steering rate, by multiple shooting with nodes one planning period (0.1\,s) apart, solved by IPOPT~\cite{ipopt2006} at its documented defaults through CasADi~\cite{casadi2019}. Its objective is the grid's cost with the same weights; the envelope and the traffic check with D's margin are its constraints; and what it returns must pass the very same envelope and traffic-check code as a grid candidate, is ranked by the same cost function, and falls back the same way. A local optimiser cannot choose which end of a car to keep to: handed that choice, IPOPT stalled at its iteration limit on 16 of 40 design starts and found no plan on 4. D therefore solves once per gap of the target lane and keeps the cheapest survivor~\cite{degroot2024}, after screening out gaps the end of the horizon cannot reach within friction and top speed. A plan is useless if it arrives with less than 1\,s of its horizon left, so the solves of one plan share that 6\,s deadline equally.
+
+\subsection{Compute charged as delay}\label{sec:delay}
+A plan's delay is computed from work the planner counts, never from the wall clock, so a run gives the same result on any machine. For A--C the delay is $3.786\,\text{ms}$ plus $0.38\,\mu$s per candidate sample and $0.056\,\mu$s per sample checked against a car; for D, 2.419\,ms per IPOPT iteration plus 0.137\,ms per iteration and car in the problem. Both were measured idle on one core of the reference machine; D's fit has a median error of 8.8\% on its calibration states.
+
+\begin{table}[t]
+\centering\small\renewcommand{\arraystretch}{1.12}
+\caption{Design decisions and the alternatives rejected.}\label{tab:decisions}
+\begin{tabular}{@{}p{.27\linewidth}p{.22\linewidth}p{.45\linewidth}@{}}\toprule
+\textbf{Decision} & \textbf{Rejected} & \textbf{Why}\\\midrule
+Margin from measured errors at a quantile & An invented safety buffer & Every number traceable to data; $\eps$ is a swept axis, not a tuned one.\\
+Lane-change grid in seconds & Fixed distances & Lateral demand depends on duration; a distance grid failed at one end of the speed range.\\
+Plant one rung above every model & Plant equal to a planner's model & A baseline that matches the plant sits an exam it wrote itself.\\
+Delay from counted work & Raw wall clock & Reproducible on another machine; wall clock under load was 2.3$\times$ the idle cost.\\
+D minimises the grid's own cost & A cost written for D & A different objective would compare objectives, not models.\\
+D at IPOPT defaults, one solve per gap & Hand-written SQP; no deadline & A badly converging baseline flatters our method; a stalled solve would measure the solver, not the model.\\
+Safety against real drivers' p95 & Raw RSS & Raw RSS flags most human merges, so it cannot separate the arms.\\
+Constant-velocity prediction & IDM prediction & Constant velocity predicted exiD better at every horizon.\\\bottomrule
+\end{tabular}
+\end{table}

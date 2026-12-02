@@ -1,0 +1,52 @@
+\section{Problem setup}\label{sec:setup}
+
+\paragraph{The merge.} A straight road carries three 3.5\,m through lanes and, on their right, a lane that ends at $s=260$\,m (Figure~\ref{fig:setup}). The ego starts in the ending lane. Its edge is a hard geometric deadline: a plan that leaves the car in that lane past the end is infeasible, so the planner must merge, or stop before the end. The road runs 1044\,m, as far as the ego can travel in one run ($260\,\text{m} + 40\,\text{m/s}\times19.6\,\text{s}$).
+
+\paragraph{Scenes from data.} Every scene is drawn from the exiD dataset~\cite{exid2022}, from statistics measured on its training recordings only: the ego's entry speed, the gaps to the cars ahead and behind in the target lane and their speed differences (jointly, through a Gaussian copula), and the density of each lane, each between its 1st and 99th percentile. The drawn scenes were checked against the held-out recordings. Mainline cars follow the Intelligent Driver Model~\cite{idm2000} with parameters fitted to exiD ($T=0.76$\,s, $a=0.70$, $b=2.29$\,m/s$^2$); 1.5\% of them yield, as measured. Traffic is either \emph{reactive}, braking once the ego's body reaches into its lane, or \emph{non-reactive}, never seeing the ego. The planners predict other cars at constant velocity, which predicted exiD better than the fitted IDM at every horizon.
+
+\paragraph{The closed loop.} The planner runs at 10\,Hz over a 7\,s horizon, a Stanley tracker with a PI speed loop at 50\,Hz~\cite{stanley2006}, and the plant at 200\,Hz. The plant is a dynamic bicycle with tyre saturation and a measured 0.2\,s steering lag~\cite{costley2017}---one rung above every planning model, so every arm meets model error; at 22\,m/s its steady yaw rate is 0.60 of the kinematic model's. The pose is measured with noise at a freeway localisation requirement~\cite{reid2019} ($\sigma=0.10$\,m lateral, 0.25\,m longitudinal, $0.26^\circ$). A plan is released after its compute time, which is counted (Section~\ref{sec:delay}); until then the previous plan stays in force, and with less than 1\,s of it left the car falls back to holding its lane and braking.
+
+\paragraph{Outcomes and safety.} A run ends \emph{merged} (the whole body in a through lane, observed for a further 7\,s), in a \emph{collision}, \emph{off road}, \emph{stopped}, or at \emph{timeout} (19.6\,s: the slowest 1\% of exiD merges plus the observation). Safety is scored with RSS~\cite{rss2017}, but raw RSS flags most human merges. The ego is therefore \emph{at fault} only where it is less safe than 95\% of exiD drivers in the same role: cutting in ahead of a follower, behind a leader, or following after the merge.
+
+\begin{figure}[t]
+\centering\small
+\begin{tikzpicture}[x=1mm,y=1mm,>=Stealth,
+  blk/.style={draw,rounded corners=1pt,minimum height=7mm,inner sep=2pt,align=center,font=\footnotesize}]
+  % road
+  \fill[black!6] (0,0) rectangle (150,21);
+  \fill[black!12] (0,-7) -- (95,-7) -- (105,0) -- (0,0) -- cycle;
+  \foreach \y in {7,14} \draw[white,line width=.8pt,dash pattern=on 4mm off 3mm] (0,\y) -- (150,\y);
+  \draw[black!50] (0,21) -- (150,21);
+  \draw[white,line width=.8pt,dash pattern=on 4mm off 3mm] (0,0) -- (95,0);
+  \draw[black!50] (0,-7) -- (95,-7) -- (105,0) -- (150,0);
+  \node[font=\scriptsize,anchor=west] at (151,3.5) {lane 0};
+  \node[font=\scriptsize,anchor=west] at (151,10.5) {lane 1};
+  \node[font=\scriptsize,anchor=west] at (151,17.5) {lane 2};
+  \node[font=\scriptsize,anchor=north] at (100,-7.5) {lane ends, $s=260$\,m};
+  % cars
+  \fill[PrimaryColor] (40,-5.4) rectangle (48,-1.6);
+  \node[font=\scriptsize,anchor=north] at (44,-7.5) {ego};
+  \fill[black!55] (18,1.6) rectangle (26,5.4);
+  \fill[black!55] (66,1.6) rectangle (74,5.4);
+  \fill[black!40] (55,8.6) rectangle (63,12.4);
+  \draw[<->,PrimaryColor] (26.5,3.5) -- node[above,font=\scriptsize] {gap} (65.5,3.5);
+  \draw[->,PrimaryColor,thick] (48,-3.5) .. controls (60,-3.5) and (64,3.5) .. (80,3.5);
+\end{tikzpicture}
+
+\vspace{3mm}
+\begin{tikzpicture}[>=Stealth,node distance=4mm and 6mm,
+  blk/.style={draw,rounded corners=1pt,minimum height=7mm,inner sep=3pt,align=center,font=\footnotesize}]
+  \node[blk] (pl) {planner\\(A, B, C or D)\\10\,Hz};
+  \node[blk,right=of pl] (dl) {delay\\(counted\\compute)};
+  \node[blk,right=of dl] (tr) {Stanley + PI\\tracker\\50\,Hz};
+  \node[blk,right=of tr] (pt) {dynamic-bicycle\\plant\\200\,Hz};
+  \node[blk,below=of tr] (se) {sensor\\(pose noise)};
+  \node[blk,below=of pl] (tf) {traffic (IDM)\\reactive or not};
+  \draw[->] (pl) -- (dl); \draw[->] (dl) -- (tr); \draw[->] (tr) -- (pt);
+  \draw[->] (pt) |- (se); \draw[->] (se) -| (pl);
+  \draw[->] (tf) -- (pl);
+  \draw[->,dashed] (pt.south) |- ++(0,-14mm) -| node[pos=.25,below,font=\scriptsize] {true pose (reactive mode only)} (tf.south);
+\end{tikzpicture}
+\caption{The merge (top) and the closed loop every arm runs in (bottom). Only the planner and its margin differ between arms.}
+\label{fig:setup}
+\end{figure}

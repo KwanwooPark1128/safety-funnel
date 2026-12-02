@@ -1,0 +1,42 @@
+% Overleaf main document. Set the compiler to pdfLaTeX.
+% Format: the team report template (template/style.cls, template/settings.tex).
+\documentclass[english,font=libertine,onecolumn]{template/style}
+
+\usepackage{acro,booktabs,array,amsmath,tikz,pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{arrows.meta,positioning}
+\input{content/report-format}
+\title{GapGuard}
+\subtitle{Merging from an Ending Lane with a Measured Safety Margin: Does a Cheap Planner Catch an Expensive One?}
+\author{Kwanwoo Park}
+\author{Seongmin Son}
+\author{Zihe Wang}
+\affil{Introduction to Autonomy Behaviors \enspace\textperiodcentered\enspace Final Project \enspace\textperiodcentered\enspace Prof.~Eunhyek Joa}
+\date{December 2026}
+
+\KOMAoptions{listof=totoc}
+\setcounter{tocdepth}{2}
+\begin{document}
+\pagenumbering{roman}
+\maketitle
+\phantomsection\addcontentsline{toc}{section}{Abstract and Report Outline}
+\input{content/abstract}
+\medskip
+\input{content/scope}
+\clearpage
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+\input{content/introduction}
+\input{content/related}
+\input{content/setup}
+\input{content/method}
+\input{content/protocol}
+\input{content/results}
+\input{content/diagnosis}
+\input{content/validity}
+\input{content/conclusion}
+\input{content/references}
+\appendix
+\input{content/reproducibility}
+\end{document}

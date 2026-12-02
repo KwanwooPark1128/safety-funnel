@@ -1,0 +1,15 @@
+\section{Introduction}\label{sec:intro}
+
+A car in an acceleration lane has until the lane ends to join the traffic beside it. Which gap to take, when, and at what speed are one decision made against a deadline, and it is made under two kinds of uncertainty: where the other cars will be in a few seconds, and how closely the car will follow the trajectory it plans. A planner that ignores either merges into gaps that are not there.
+
+There are two familiar answers. A trajectory optimiser over a kinematic bicycle model plans motions the car can actually drive, but it is slow, and in a closed loop a slow plan is acted on late. A point-mass planner that samples candidate paths and speed profiles is fast, but its plans differ from what the car does. The usual remedy for the second is a safety margin; the open question is how large it should be and whether it should be one number.
+
+We make the margin a measurement. The point-mass planner's own tracking error and the other cars' prediction error are measured, each is taken at its $1-\eps/2$ quantile, and the two are added, so that by the union bound the margin is exceeded with probability at most~$\eps$. The margin grows with look-ahead because both errors do. The question is then not whether this works but where it stops paying: against no margin, against one constant built from the same data, and against the bicycle optimiser given a margin measured the same way.
+
+Our contributions are:
+\begin{itemize}
+\item a safety margin for a sampling planner obtained as a chance constraint from measured tracking and prediction errors (Section~\ref{sec:method});
+\item a four-arm comparison in one closed loop that shares the scenes, plant, tracker, traffic, cost and checks, and charges each planner's compute as delay (Sections~\ref{sec:setup}--\ref{sec:method});
+\item an evaluation declared before any result, with a held-out test run once after a freeze and a safety yardstick calibrated against real drivers (Section~\ref{sec:protocol});
+\item a diagnosis of why each arm loses, separating the margin, the search and the model (Section~\ref{sec:diagnosis}).
+\end{itemize}

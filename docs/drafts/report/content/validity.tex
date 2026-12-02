@@ -1,0 +1,14 @@
+\section{Validity, limitations and risk}\label{sec:validity}
+
+\paragraph{What the simulation can carry.} The traffic is a fitted IDM with measured yielding, not people; the drawn scenes were compared with exiD's held-out recordings (\filepath{results/scene\_validation.md}), but the road is a single straight geometry and no car enters a scene after it starts. Safety is judged against the 95th percentile of real drivers, a choice declared before the results; raw RSS is reported beside it.
+
+\paragraph{What the measurements can carry.} D's delay is counted from IPOPT iterations; on one core its median is 0.95 of the real time, but 11\% of plans took more than twice what was charged. The error is in D's favour, so a conclusion against D is conservative. S5 rests on 60 hold-out trajectories, so one exceedance is 1.7\%.
+
+\paragraph{Risks that materialised, and how they were caught.} Four problems surfaced during development; each was found by a check built for the purpose and fixed before the freeze:
+\begin{itemize}
+\item \emph{Phantom collisions.} The road first ended at 400\,m, and past its end a position projected onto the last point, so a car behind appeared to hit the ego. A replay of one ``collision'' showed the follower 35\,m behind. In the A--C design batch 87 of 1500 runs reached the end and 5 of 61 collisions were of this kind. The road was lengthened so that no run can reach the end, and a run that did would now stop with an error.
+\item \emph{Thread contention.} The linear-algebra library started a thread per core: one plan of D took 2.5\,s on 13.5 cores against 0.7\,s on one. Every planner now runs on one core.
+\item \emph{Unpinned packages.} Two machines ran different NumPy versions; the environment is now installed from a lock file and every run records its versions.
+\item \emph{An unfair baseline.} Handed the choice of gap, D's optimiser stalled on 16 of 40 starts; solving once per gap removed the stall (Section~\ref{sec:armd}).
+\end{itemize}
+The second-machine check (S7) and replays that must reproduce their run files exactly are what caught them.

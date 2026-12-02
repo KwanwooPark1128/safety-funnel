@@ -1,0 +1,27 @@
+\section{Experimental protocol}\label{sec:protocol}
+
+\paragraph{Conditions.} Each arm runs every scene in both traffic modes. The margin is swept over $\eps\in\{0.20, 0.10, 0.05, 0.01\}$ and reported at each, since a single operating point cannot show where a trade stops paying. Delay is applied (\emph{latency on}) and, as a reference, removed (\emph{latency off}); sensor noise is \emph{large} (the requirement), with \emph{none} and \emph{small} as sensitivity runs.
+
+\paragraph{Splits and the freeze.} Scenes are drawn from seeds. Seeds 0--249 (the design split) were used for every development run; seeds 1000--1299 (the held-out split) were run once, after the method was frozen: \filepath{config/frozen\_v1.yaml}, tagged \texttt{frozen-v1}, records every setting with a hash of every input file, and a test fails if any of them changes. The design runs suggested that criterion S2 would fail; C was tested as declared rather than changed after seeing that. The margin's own check (S5) uses data no fit has seen: exiD's held-out recordings for prediction and seeds 7000--7059 for tracking.
+
+\paragraph{Pass criteria.} S1--S8 (Table~\ref{tab:criteria}) were declared on 18 September 2026, before any result, and are judged on the held-out split at $\eps=0.05$ with large noise. A failed criterion is reported as a result.
+
+\begin{table}[t]
+\centering\small\renewcommand{\arraystretch}{1.12}
+\caption{Pass criteria, declared before any result.}\label{tab:criteria}
+\begin{tabular}{@{}lp{.55\linewidth}p{.30\linewidth}@{}}\toprule
+\textbf{ID} & \textbf{Criterion} & \textbf{If it fails}\\\midrule
+S1 & A has a higher violation rate than B & the margin has no effect\\
+S2 & C merges more often than B, with violations $\le$ B & main hypothesis rejected\\
+S3 & C's collision rate within D + 1.0\,pp; success $\ge$ 95\% of D's & fidelity is really needed\\
+S4 & C's p99 planning time $\le$ 1/5 of D's & premise of the comparison fails\\
+S5 & Margin exceedance $\le$ 5\% on the hold-out trajectories & refit at a higher quantile\\
+S6 & Every arm merges $\ge$ 90\% of the time in reactive traffic & the planner does not work\\
+S7 & Same result from a clean checkout, one command, another machine & software score\\
+S8 & Report whether C--D differs between reactive and non-reactive traffic & soft: equal is still a result\\\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Statistics.} Runs are paired by seed; the two traffic modes share seeds and are not independent. Binary outcomes (merged, at fault) are compared with exact McNemar tests~\cite{mcnemar1947}, with the discordant pairs reported beside each p-value; per-scene violation frames with Wilcoxon signed-rank tests. Primary judgements are only the declared pairs A--B, B--C and C--D, Holm-corrected~\cite{holm1979}; everything else is exploratory. Points in the trade-off figure carry 95\% paired-bootstrap intervals, and a crossing is claimed only where they separate.
+
+\paragraph{Reproducibility.} Every run file opens with the commit, the exact command, the seeds and a hash of every configuration file, and refuses to start on a modified tree. The same commands on a second machine gave identical outcomes on reference runs of all four arms (S7); Appendix~\ref{sec:repro} lists them.

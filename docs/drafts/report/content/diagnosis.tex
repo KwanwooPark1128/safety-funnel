@@ -1,0 +1,8 @@
+\section{Diagnosis and discussion}\label{sec:diagnosis}
+% Design-split findings below are rerun on the held-out runs before they are claimed.
+
+\paragraph{Why C is at fault.} \heldout{rerun of \filepath{tools/fault\_diagnosis.py} on the held-out runs.} On the design split, C was at fault in 18 of 500 runs at $\eps=0.05$ and B in none. In 10 of them C crossed into the target lane 4.5--5.5\,m behind the car ahead, in 6 others 7--10\,m ahead of the car behind, where 95\% of exiD drivers keep more; B merged without fault in every one of the same 18 scenes. The mechanism is the margin's shape: C's longitudinal margin is 0.13\,m at 0.5\,s and 0.61\,m at 1\,s, B's is 11.47\,m at every look-ahead, so only C may take a gap of a few metres. A margin that covers the errors of prediction and tracking does not cover the distance people consider courteous.
+
+\paragraph{Search or margin?} \heldout{rerun of \filepath{tools/search\_or\_margin.py}.} Where D merged and C did not (13 design runs each with and without delay), D's merging plan was put through C's checks at D's state, and C's grid was asked at the same state. In most cases C's grid would have merged there too: C had lost earlier, on the way to a different state (8 and 7 of 13). C's search was the bottleneck in 0 and 2 of 13; in the rest C's longitudinal margin, 0.1--0.4\,m larger than D's, forbade the merge.
+
+\paragraph{What fidelity buys.} Model fidelity shrinks the tracking part of the margin from 0.41--0.48\,m to 0.03\,m (Figure~\ref{fig:margins}), but the prediction of other cars is most of either margin. \heldout{The price: D's planning time and its outcomes with and without delay.}
