@@ -1,6 +1,6 @@
 # Pass criteria S1-S8: `heldout` split
 
-- commit: `8ac08578fa26b11c96c55bd90fbec6a07c5a8a0f`
+- commit: `0856d49c4dbb1ba99febb0e66944c9a76c3bfad2`
 - command: `python tools/pass_criteria.py --prefix heldout --out results/2026-12-03-pass-criteria.md`
 - bootstrap: 10000 resamples over seeds, generator seed 0
 - run files (results/runs/), each with its commit, seeds and split:
@@ -114,8 +114,9 @@ Wall times were taken with 30 runs in parallel (run.json `jobs`); the loop itsel
 | 0.10 | C - D | +12.8 pp | [8.8, 17.0] pp | -6.0 pp | [-8.8, -3.3] pp |
 | 0.05 | C - B | +5.2 pp | [2.5, 7.8] pp | +1.7 pp | [0.5, 3.2] pp |
 | 0.05 | C - D | +13.0 pp | [8.3, 17.7] pp | -5.3 pp | [-8.2, -2.5] pp |
+| 0.05 | C - D, latency off | +2.7 pp | [-0.3, 5.7] pp | -4.0 pp | [-6.5, -1.8] pp |
 | 0.01 | C - B | +8.0 pp | [5.0, 11.2] pp | +0.3 pp | [0.0, 1.0] pp |
-| 0.01 | C - D | +10.5 pp | [6.0, 15.2] pp | -6.2 pp | [-9.2, -3.5] pp |
+| 0.01 | C - D | +10.5 pp | [5.8, 15.2] pp | -6.2 pp | [-9.0, -3.5] pp |
 
 ## Sensitivity at eps 0.05 (exploratory)
 
@@ -137,6 +138,8 @@ Wall times were taken with 30 runs in parallel (run.json `jobs`); the loop itsel
 | latency-zero | B | 86.3% | 0.0% | 3.3% |
 | latency-zero | C | 91.5% | 1.7% | 1.0% |
 | latency-zero | D | 88.8% | 5.7% | 5.5% |
+
+A-C with latency off: the same outcome as with latency on in 1800 of 1800 runs.
 
 Arm A has no margin, so its runs must not depend on eps: outcomes identical to eps 0.05 at eps 0.20, 0.10, 0.05, 0.01.
 
