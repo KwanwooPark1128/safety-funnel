@@ -1,6 +1,7 @@
 \section{Results}\label{sec:results}
 % Every number in this section is in results/2026-12-03-pass-criteria.md (tools/pass_criteria.py),
-% computed from the held-out runs of PR #11 and PR #12 at frozen-v1.
+% computed from the held-out runs of PR #11 and PR #12 at frozen-v1; S5 is in
+% results/2026-12-03-s5-margin-exceedance.md (tools/margin_exceedance.py, PR #13).
 
 All results are from the held-out split: 300 scenes, each in both traffic modes, 600 runs per arm and setting. Rates pool the two modes; intervals are 95\% paired-bootstrap intervals over scenes.
 
@@ -30,14 +31,14 @@ S1 & at fault: A 12.0\%, B 0.0\%; scenes 44:0, $p<10^{-12}$ & pass\\
 S2 & merged: C 91.5\%, B 86.3\% (scenes 31:7, $p=3.5\cdot10^{-4}$); at fault: C 1.7\%, B 0.0\% (scenes 6:0, $p=0.063$; 0.031 before correction) & \textbf{fail}\\
 S3 & collisions: C 1.0\%, D 6.5\%, difference $-5.5$\,pp $[-7.5,-3.7]$ against a limit of $+1.0$; merged C/D $=1.17$ $[1.10, 1.24]$ against 0.95 & pass\\
 S4 & largest counted delay per run, 99th percentile: C 30\,ms, D 5.27\,s (1/175) & pass\\
-S5 & margin exceedance on the hold-out trajectories \heldout[pending] & \\
+S5 & exceedance on unseen data (60 hold-out trajectories, 18 exiD recordings): longitudinal bound at most 2.4\%; lateral tracking part 15.0\% $[7.1, 26.6]$ at $\tau=5$\,s & \textbf{fail} (lateral)\\
 S6 & merged in reactive traffic: A 93.3\%, B 90.7\%, C 92.7\%, D 82.3\% & \textbf{fail} (D)\\
 S7 & seeds 0--9 rerun at \texttt{frozen-v1} on a second machine: 60/60 and 20/20 outcomes identical & pass\\
 S8 & C's merge lead over D is larger in non-reactive than in reactive traffic ($+15.7$ against $+10.3$\,pp, difference $[-9.0,-1.7]$); its at-fault lead does not differ ($[-3.7, 1.0]$\,pp) & reported\\\bottomrule
 \end{tabular}
 \end{table}
 
-S2 fails as worded. C merges more than B, as hypothesised, but C is at fault more often than B. That excess rests on six scenes against none; after the Holm correction ($p=0.063$) it cannot be told from chance at the 5\% level. The criterion asks for no more violations than B, however, and C has more, so we report S2 as failed. S6 fails for D alone, and through its compute: without the delay, D merges 94.7\% of reactive runs.
+S2 fails as worded. C merges more than B, as hypothesised, but C is at fault more often than B. That excess rests on six scenes against none; after the Holm correction ($p=0.063$) it cannot be told from chance at the 5\% level. The criterion asks for no more violations than B, however, and C has more, so we report S2 as failed. S6 fails for D alone, and through its compute: without the delay, D merges 94.7\% of reactive runs. S5 fails on the lateral part of the margin only (Section~\ref{sec:diagnosis}).
 
 \subsection{Compute and sensitivity}\label{sec:compute}
 A run's largest counted delay is 20\,ms for C at the median and 3.2\,s for D. D's plan is therefore often seconds old when it takes effect, and that costs it 10.3\,pp of merges (78.5\% with the delay, 88.8\% without). A--C's 20--30\,ms changes no outcome at all: with the delay removed, all 1800 A--C runs ended as before. Wall-clock times, taken with 30 runs in parallel, tell the same story (a run's 99th percentile, median over runs: C 27\,ms, D 11\,s) but are indicative only. Sensor noise hardly matters: across the three noise levels, no arm's merge or at-fault rate moves by more than 1.8\,pp.

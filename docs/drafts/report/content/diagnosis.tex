@@ -1,5 +1,6 @@
 \section{Diagnosis and discussion}\label{sec:diagnosis}
-% Held-out numbers: results/2026-12-03-c-fault-diagnosis-heldout.md, results/2026-12-03-d-fault-diagnosis-heldout*.md.
+% Held-out numbers: results/2026-12-03-c-fault-diagnosis-heldout.md, results/2026-12-03-d-fault-diagnosis-heldout*.md,
+% results/2026-12-03-s5-margin-exceedance.md.
 % Design-split numbers: results/2026-12-02-c-fault-diagnosis.md, results/2026-12-02-search-or-margin-latency-{work,zero}.md.
 
 \paragraph{Why C is at fault.} On the held-out split C was at fault in 10 runs, from 6 scenes; in every one of them B merged without fault. The faults were of three kinds, and a run can have more than one:
@@ -11,6 +12,13 @@
 These scenes start with the leader a median 9.5\,m ahead of the ego, against 82.8\,m in the others. The design split showed the same pattern: C was at fault in 18 of 500 runs, and in 16 of them it cut in 4.5--10\,m from a neighbour.
 
 The mechanism is the shape of the margin. C's longitudinal margin is 0.13\,m at 0.5\,s and 0.61\,m at 1\,s, while B's is 11.47\,m at every look-ahead, so only C may take a gap of a few metres. A margin that covers the errors of prediction and tracking does not cover the distance people consider courteous.
+
+\paragraph{Is the margin honest? (S5)} Was the margin simply measured too small? On data no fit had seen, the longitudinal margin kept its promise:
+\begin{itemize}
+\item The prediction part was exceeded 2.2--2.4\% of the time at every look-ahead, against the 2.5\% it was built for (18 held-out exiD recordings, 15\,717 starts).
+\item C's own tracking error never exceeded its longitudinal part on the 60 hold-out trajectories, so the whole longitudinal bound was exceeded at most 2.4\% of the time, against 5\%.
+\end{itemize}
+The lateral part failed. It is a tracking quantile fitted on a grid of planned manoeuvres, and at $\tau=5$\,s, where it is 7.5\,cm, 9 of the 60 hold-out trajectories exceeded it (15.0\%, $[7.1, 26.6]$). So S5 fails. The declared remedy, a refit at a higher quantile tested on fresh seeds, would be a new version and is not part of these results. C's at-fault runs are all longitudinal, so this failure does not explain them: the margin that let C cut in close was honest about the errors it was built from.
 
 \paragraph{Search or margin?} This check replays episodes, so it was run on the design split only; held-out scenes are not rerun. There were 13 runs where D merged and C did not, both with and without delay. For each, D's merging plan was put through C's checks at D's state, and C's grid was asked to plan at that same state.
 \begin{itemize}
