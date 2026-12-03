@@ -1,6 +1,6 @@
 # Pass criteria S1-S8: `heldout` split
 
-- commit: `0856d49c4dbb1ba99febb0e66944c9a76c3bfad2`
+- commit: `aafdbb03350adbc532265d6c6213003c471227c6`
 - command: `python tools/pass_criteria.py --prefix heldout --out results/2026-12-03-pass-criteria.md`
 - bootstrap: 10000 resamples over seeds, generator seed 0
 - run files (results/runs/), each with its commit, seeds and split:
@@ -117,6 +117,19 @@ Wall times were taken with 30 runs in parallel (run.json `jobs`); the loop itsel
 | 0.05 | C - D, latency off | +2.7 pp | [-0.3, 5.7] pp | -4.0 pp | [-6.5, -1.8] pp |
 | 0.01 | C - B | +8.0 pp | [5.0, 11.2] pp | +0.3 pp | [0.0, 1.0] pp |
 | 0.01 | C - D | +10.5 pp | [5.8, 15.2] pp | -6.2 pp | [-9.0, -3.5] pp |
+
+## Most merges within an allowed at-fault rate (read off the sweep; exploratory)
+
+Each cell: the eps of that curve that merges most among those whose at-fault rate stays within the limit. `—`: no tested eps stays within it.
+
+| allowed at fault | B | C | D, latency on | D, latency off |
+|---|---|---|---|---|
+| 0% | 86.3% (eps 0.05, at fault 0.0%) | — | — | — |
+| 0.5% | 86.3% (eps 0.05, at fault 0.0%) | 88.5% (eps 0.01, at fault 0.3%) | — | — |
+| 1% | 88.7% (eps 0.10, at fault 0.7%) | 88.5% (eps 0.01, at fault 0.3%) | — | — |
+| 2% | 88.7% (eps 0.10, at fault 0.7%) | 91.8% (eps 0.10, at fault 1.7%) | — | — |
+| 5% | 88.7% (eps 0.20, at fault 2.5%) | 91.8% (eps 0.10, at fault 1.7%) | — | — |
+| 10% | 88.7% (eps 0.20, at fault 2.5%) | 91.8% (eps 0.10, at fault 1.7%) | 79.0% (eps 0.10, at fault 7.7%) | 88.8% (eps 0.05, at fault 5.7%) |
 
 ## Sensitivity at eps 0.05 (exploratory)
 
