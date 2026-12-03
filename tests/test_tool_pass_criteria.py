@@ -78,6 +78,17 @@ def test_a_seed_counts_once_in_the_paired_tests():
     assert all(t["p_holm"] >= t["p"] for t in tests.values())
 
 
+def test_the_frontier_keeps_each_curve_within_the_allowed_fault_rate():
+    pc = _tool()
+    rows = _rows()
+    runs = {("abc", 0.05, ""): pc.Runs([r for r in rows if r["arm"] in "ABC"]),
+            ("d", 0.05, ""): pc.Runs([r for r in rows if r["arm"] == "D"])}
+    table = {line.split(" | ")[0].strip("| "): line.split(" | ")[1:] for line in pc.frontier(runs)[2:]}
+    b, c, d_on, d_off = table["0%"]
+    assert b.startswith("90.0% (eps 0.05") and c == "—" and d_on.startswith("85.0%") and d_off.strip(" |") == "—"
+    assert table["5%"][1].startswith("100.0% (eps 0.05, at fault 2.5%)")
+
+
 def test_a_report_is_written_from_the_run_files(tmp_path, monkeypatch):
     pc = _tool()
     monkeypatch.setattr(pc, "REPO", tmp_path)

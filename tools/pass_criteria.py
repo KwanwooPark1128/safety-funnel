@@ -301,6 +301,35 @@ def sensitivity(runs: dict, variant_list, resamples: int, rng: np.random.Generat
     return L
 
 
+ALLOWED = (0.0, 0.5, 1.0, 2.0, 5.0, 10.0)
+
+
+def frontier(runs: dict) -> list[str]:
+    """For an allowed at-fault rate, the most merges each curve reaches with an eps that keeps
+    within it (both modes). A reading of the declared sweep after the fact: exploratory."""
+    curves = (("B", "abc", "", EPSILONS), ("C", "abc", "", EPSILONS),
+              ("D, latency on", "d", "", EPSILONS), ("D, latency off", "d", "latency-zero", (EPS,)))
+    points = {}
+    for name, group, variant, eps_list in curves:
+        points[name] = []
+        for e in eps_list:
+            R = runs.get((group, e, variant))
+            if R is not None:
+                points[name].append((e, 100 * R.rate(name[0], merged), 100 * R.rate(name[0], at_fault)))
+    L = ["| allowed at fault | " + " | ".join(n for n, *_ in curves) + " |", "|---|" + "---|" * len(curves)]
+    for limit in ALLOWED:
+        cells = []
+        for name, *_ in curves:
+            within = [p for p in points[name] if p[2] <= limit + 1e-9]
+            if within:
+                e, m, f = max(within, key=lambda p: p[1])
+                cells.append(f"{m:.1f}% (eps {e:.2f}, at fault {f:.1f}%)")
+            else:
+                cells.append("—")
+        L.append(f"| {limit:g}% | " + " | ".join(cells) + " |")
+    return L
+
+
 def _git(*args: str) -> str:
     return subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True).stdout.strip()
 
@@ -335,6 +364,10 @@ def report(args, meta: dict, runs: dict) -> str:
     L += figure_points(runs, args.resamples, rng)
     L += ["", "## Where C crosses B and D (paired differences)", ""]
     L += crossings(runs, args.resamples, rng)
+    L += ["", "## Most merges within an allowed at-fault rate (read off the sweep; exploratory)", "",
+          "Each cell: the eps of that curve that merges most among those whose at-fault rate stays within "
+          "the limit. `—`: no tested eps stays within it.", ""]
+    L += frontier(runs)
     L += ["", "## Sensitivity at eps 0.05 (exploratory)", ""]
     L += sensitivity(runs, ("", "noise-none", "noise-small", "latency-zero"), args.resamples, rng)
     a_same = [e for e in EPSILONS if ("abc", e, "") in runs and
