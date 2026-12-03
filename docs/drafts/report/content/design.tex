@@ -1,0 +1,54 @@
+\reportpart{Part I\quad Design}{The design review of 9 November 2026, updated to what was built and frozen}
+
+\section{Requirement}\label{sec:requirement}
+\paragraph{Question.} The point-mass and kinematic-bicycle models of the course trade planning simplicity against how closely they follow the car. We ask whether a safety margin \emph{measured} from data---the car's own tracking error and the other cars' prediction error---lets a cheap point-mass planner keep its speed while matching an expensive bicycle planner on safety, and where that trade stops paying.
+
+\paragraph{Operating envelope.} A straight road with three 3.5\,m through lanes and a lane that ends at $s=260$\,m (Figure~\ref{fig:setup}); the ego must be wholly in the adjacent lane before its lane ends, or stop. Entry speed, the gaps to the target-lane cars ahead and behind, their speed differences and the lane densities are drawn from exiD~\cite{exid2022}, between the 1st and 99th percentile. One merge is in scope; intersections, pedestrians, perception and real vehicles are not.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=.82\linewidth,page=1]{fig/figures.pdf}
+\caption{The merge: the gap and its neighbours are drawn from exiD; the ego must merge before its lane ends.}
+\label{fig:setup}
+\end{figure}
+
+\section{Data and calibration}\label{sec:data}
+\paragraph{exiD.} 75 training recordings give the scene statistics (joined by a Gaussian copula), the IDM traffic~\cite{idm2000} ($T=0.76$\,s, $a=0.70$, $b=2.29$\,m/s$^2$; 1.5\% of cars yield, as measured) and the prediction error; 18 more are held out for checks. Raw tracks stay outside the repository. Other cars are predicted at constant velocity, which beat the fitted IDM at every horizon.
+
+\paragraph{The measured margin.} \emph{Tracking}: plans over exiD's range of entry speeds, lane-change durations and speed offsets are followed by the plant and tracker at three noise levels, and the gap between car and plan is recorded at each look-ahead $\tau$. \emph{Prediction}: the constant-velocity error of target-lane cars (51\,667 starts). Each is taken at its $1-\eps/2$ quantile per $\tau$ and the two are added, so by the union bound the margin is exceeded with probability at most $\eps$; the lateral margin is the tracking part alone. B pools each source over the horizon instead (11.47\,m at $\eps=0.05$), so B and C differ only in whether the margin knows the look-ahead. Beyond 3\,s, prediction is over 90\% of C's margin (Figure~\ref{fig:margins}).
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=.74\linewidth,page=3]{fig/figures.pdf}
+\caption{Margins at $\eps=0.05$. Left: longitudinal margin of B, C and D (C: 0.61\,m at 1\,s, 21.55\,m at 7\,s). Right: the car's own tracking part, small next to prediction and smaller still for D.}
+\label{fig:margins}
+\end{figure}
+
+\section{Method and implementation}\label{sec:method}
+\paragraph{Closed loop.} Planner at 10\,Hz over a 7\,s horizon; Stanley tracker with a PI speed loop at 50\,Hz~\cite{stanley2006}; plant at 200\,Hz, a dynamic bicycle with tyre saturation and a measured 0.2\,s steering lag~\cite{costley2017}---one rung above every planning model, so every arm meets model error. The pose carries noise at a freeway localisation requirement~\cite{reid2019}; traffic is \emph{reactive}, braking for the ego, or \emph{non-reactive}. A plan takes effect only after its compute time, counted from the planner's work (A--C: 3.8\,ms plus a cost per sample; D: 2.4\,ms per IPOPT iteration plus 0.14\,ms per iteration and car), so a run gives the same result on any machine.
+
+\begin{center}\small\renewcommand{\arraystretch}{1.05}
+\begin{tabular}{@{}llll@{}}\toprule
+\textbf{Arm} & \textbf{Planning model} & \textbf{Margin} & \textbf{Purpose of the comparison}\\\midrule
+A & point mass, grid search & none & is a margin needed at all?\\
+B & point mass, grid search & one constant, measured & the honest cheap baseline\\
+C & point mass, grid search & measured, growing with $\tau$ & our proposal\\
+D & kinematic bicycle, NLP & measured the same way, its own & what model fidelity buys\\\bottomrule
+\end{tabular}\end{center}
+
+\paragraph{Planners.} A--C sample lateral quintics into the current or adjacent lane over three durations, with longitudinal quartics to five target speeds or a stop~\cite{werling2010}. An envelope rejects what the plant cannot drive; a traffic check grows the ego's body by the arm's margin at each $\tau$ and rejects any overlap with a car predicted at constant velocity; the cheapest survivor is driven, and if none survives the car holds its lane and brakes. D optimises the same cost under the same checks with a kinematic bicycle, solved by IPOPT~\cite{ipopt2006} at its defaults through CasADi~\cite{casadi2019} once per gap of the target lane~\cite{degroot2024}.
+
+\begin{center}\footnotesize\renewcommand{\arraystretch}{1.05}
+\begin{tabular}{@{}p{.28\linewidth}p{.18\linewidth}p{.48\linewidth}@{}}\toprule
+\textbf{Decision} & \textbf{Rejected} & \textbf{Why}\\\midrule
+Margin from measured errors & an invented buffer & every number traceable to data; $\eps$ is swept, not tuned\\
+Plant one rung above every model & a planner's model & a baseline that matches the plant sits an exam it wrote\\
+D: same cost, IPOPT defaults, one solve per gap & a cost written for D & otherwise we would compare objectives or solvers, not models\\\bottomrule
+\end{tabular}\end{center}
+
+\section{Evaluation plan}\label{sec:evaluation}
+\paragraph{Measures.} Merge rate before the lane end; the share of runs with the ego \emph{at fault}, judged with RSS~\cite{rss2017} against real drivers, since raw RSS flags most human merges: at fault where less safe than 95\% of exiD's drivers in the same role (cutting in ahead of a follower or behind a leader, or following); planning time; margin exceedance on unseen data.
+
+\paragraph{Protocol.} Every arm runs every scene in both traffic modes over $\eps=0.20$, 0.10, 0.05, 0.01, with delay on and off. Seeds 0--249 served all development; seeds 1000--1299 were run once, after the freeze (tag \texttt{frozen-v1}). Eight criteria, declared on 18 September 2026 before any result, are judged at $\eps=0.05$ with large sensor noise (Table~\ref{tab:verdicts}). Runs are paired by scene: exact sign (McNemar) tests~\cite{mcnemar1947} and Wilcoxon tests, Holm-corrected~\cite{holm1979} over the pairs A--B, B--C, C--D; paired-bootstrap 95\% intervals.
+
+\paragraph{Changes since the design review,} all before the freeze: the road grew from 400 to 1044\,m after positions past its end produced phantom collisions; the human-calibrated yardstick replaced raw RSS; compute became counted delay; D solves once per gap after IPOPT stalled choosing one; CARLA was deferred, as a demonstration rather than evidence.

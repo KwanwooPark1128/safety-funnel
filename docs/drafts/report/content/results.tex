@@ -23,18 +23,18 @@ Figure~\ref{fig:tradeoff}b reads the same sweep the other way round, after the f
 Table~\ref{tab:verdicts} gives the verdicts at the declared operating point. They are read from the point estimates, as the criteria are worded. The tests compare arms within each scene, counting a scene once over its two modes, and are Holm-corrected over the three declared pairs.
 
 \begin{table}[t]
-\centering\small\renewcommand{\arraystretch}{1.12}
-\caption{Verdicts on the held-out split ($\eps=0.05$, large noise, latency on). ``Scenes $x{:}y$'': scenes where the first-named arm's count is higher or lower. $p$: exact test, Holm-corrected over the three declared pairs.}\label{tab:verdicts}
-\begin{tabular}{@{}lp{.70\linewidth}l@{}}\toprule
-\textbf{ID} & \textbf{Measured} & \textbf{Verdict}\\\midrule
-S1 & at fault: A 12.0\%, B 0.0\%; scenes 44:0, $p<10^{-12}$ & pass\\
-S2 & merged: C 91.5\%, B 86.3\% (scenes 31:7, $p=3.5\cdot10^{-4}$); at fault: C 1.7\%, B 0.0\% (scenes 6:0, $p=0.063$; 0.031 before correction) & \textbf{fail}\\
-S3 & collisions: C 1.0\%, D 6.5\%, difference $-5.5$\,pp $[-7.5,-3.7]$ against a limit of $+1.0$; merged C/D $=1.17$ $[1.10, 1.24]$ against 0.95 & pass\\
-S4 & largest counted delay per run, 99th percentile: C 30\,ms, D 5.27\,s (1/175) & pass\\
-S5 & exceedance on unseen data (60 hold-out trajectories, 18 exiD recordings): longitudinal bound at most 2.4\%; lateral tracking part 15.0\% $[7.1, 26.6]$ at $\tau=5$\,s & \textbf{fail} (lateral)\\
-S6 & merged in reactive traffic: A 93.3\%, B 90.7\%, C 92.7\%, D 82.3\% & \textbf{fail} (D)\\
-S7 & seeds 0--9 rerun at \texttt{frozen-v1} on a second machine: 60/60 and 20/20 outcomes identical & pass\\
-S8 & C's merge lead over D is larger in non-reactive than in reactive traffic ($+15.7$ against $+10.3$\,pp, difference $[-9.0,-1.7]$); its at-fault lead does not differ ($[-3.7, 1.0]$\,pp) & reported\\\bottomrule
+\centering\footnotesize\renewcommand{\arraystretch}{1.1}
+\caption{Pass criteria, declared on 18 September 2026 before any result, and their verdicts on the held-out split ($\eps=0.05$, large noise, latency on). ``Scenes $x{:}y$'': scenes where the first-named arm's count is higher or lower; $p$: exact test, Holm-corrected over the declared pairs.}\label{tab:verdicts}
+\begin{tabular}{@{}lp{.25\linewidth}p{.53\linewidth}l@{}}\toprule
+\textbf{ID} & \textbf{Criterion} & \textbf{Measured} & \textbf{Verdict}\\\midrule
+S1 & A at fault more often than B & A 12.0\%, B 0.0\%; scenes 44:0, $p<10^{-12}$ & pass\\
+S2 & C merges more than B, at fault no more often & merged C 91.5\%, B 86.3\% (31:7, $p=3.5\cdot10^{-4}$); at fault C 1.7\%, B 0.0\% (6:0, $p=0.063$; 0.031 uncorrected) & \textbf{fail}\\
+S3 & C's collisions within D + 1\,pp; merges $\ge$ 95\% of D's & collisions C 1.0\%, D 6.5\% ($-5.5$\,pp, $[-7.5,-3.7]$); merged C/D $=1.17$ $[1.10, 1.24]$ & pass\\
+S4 & C's p99 planning time $\le$ 1/5 of D's & largest counted delay per run, p99: C 30\,ms, D 5.27\,s (1/175) & pass\\
+S5 & margin exceeded $\le$ 5\% on unseen data & 60 hold-out trajectories, 18 exiD recordings: longitudinal at most 2.4\%; lateral 15.0\% $[7.1, 26.6]$ at $\tau=5$\,s & \textbf{fail}\\
+S6 & every arm merges $\ge$ 90\% in reactive traffic & A 93.3\%, B 90.7\%, C 92.7\%, D 82.3\% & \textbf{fail} (D)\\
+S7 & same result on another machine & seeds 0--9 at \texttt{frozen-v1}: 60/60 and 20/20 outcomes identical & pass\\
+S8 & does C--D differ between traffic modes? & merge lead larger in non-reactive traffic ($+15.7$ against $+10.3$\,pp, difference $[-9.0,-1.7]$); at-fault lead the same ($[-3.7, 1.0]$) & reported\\\bottomrule
 \end{tabular}
 \end{table}
 

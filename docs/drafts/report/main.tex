@@ -14,29 +14,17 @@
 \affil{Introduction to Autonomy Behaviors \enspace\textperiodcentered\enspace Final Project \enspace\textperiodcentered\enspace Prof.~Eunhyek Joa}
 \date{December 2026}
 
-\KOMAoptions{listof=totoc}
-\setcounter{tocdepth}{2}
+% Course format: at most 6 pages; about 2 pages of design, then results and analysis.
+% References are outside the 6 pages.
 \begin{document}
-\pagenumbering{roman}
 \maketitle
-\phantomsection\addcontentsline{toc}{section}{Abstract and Report Outline}
 \input{content/abstract}
-\medskip
-\input{content/scope}
+\input{content/design}
 \clearpage
-\tableofcontents
-\clearpage
-\pagenumbering{arabic}
-\input{content/introduction}
-\input{content/related}
-\input{content/setup}
-\input{content/method}
-\input{content/protocol}
+\reportpart{Part II\quad Results and analysis}{The held-out test, run once after the freeze}
 \input{content/results}
 \input{content/diagnosis}
 \input{content/validity}
 \input{content/conclusion}
 \input{content/references}
-\appendix
-\input{content/reproducibility}
 \end{document}

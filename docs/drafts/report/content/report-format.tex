@@ -4,3 +4,6 @@
 % A number that waits for the held-out runs: shown in the PDF, easy to grep.
 \newcommand{\heldout}[1][held-out]{\highlight{\textsf{\small[#1]}}}
 \newcommand{\eps}{\varepsilon}
+% The report has two parts: the design (pages 1-2) and the results (from page 3).
+\newcommand{\reportpart}[2]{\par\bigskip\noindent{\usekomafont{disposition}\Large\color{PrimaryColor}#1}\par\nobreak
+  \noindent{\sffamily\small #2}\par\nobreak\medskip}
