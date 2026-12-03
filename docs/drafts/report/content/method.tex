@@ -21,29 +21,7 @@ Figure~\ref{fig:margins} shows the margins at $\eps=0.05$. Beyond 3\,s more than
 
 \begin{figure}[t]
 \centering
-\tikzsetnextfilename{fig-margins}
-\begin{tikzpicture}
-\begin{axis}[name=total, width=.49\linewidth, height=52mm, xmin=0, xmax=7, ymin=0, ymax=23,
-  xlabel={look-ahead $\tau$ [s]}, ylabel={longitudinal margin [m]}, font=\footnotesize,
-  legend pos=north west, legend style={draw=none, fill=none, font=\scriptsize}, grid=major, grid style={black!8}]
-\addplot[PrimaryColor, very thick] coordinates {(0,0) (0.5,0.134) (1,0.606) (1.5,1.451) (2,2.387) (2.5,3.452) (3,4.807) (3.5,6.367) (4,7.986) (4.5,9.751) (5,11.863) (5.5,14.118) (6,16.379) (6.5,18.785) (7,21.546)};
-\addlegendentry{C (measured)}
-\addplot[black!55, thick, dashed] coordinates {(0,0) (0.5,0.129) (1,0.518) (1.5,1.178) (2,2.009) (2.5,3.029) (3,4.362) (3.5,5.91) (4,7.528) (4.5,9.301) (5,11.425) (5.5,13.693) (6,15.968) (6.5,18.388) (7,21.162)};
-\addlegendentry{D (measured, own)}
-\addplot[orange!80!black, thick] coordinates {(0,11.468) (7,11.468)};
-\addlegendentry{B (one constant)}
-\end{axis}
-\begin{axis}[at={(total.east)}, anchor=west, xshift=14mm, width=.49\linewidth, height=52mm, xmin=0, xmax=7, ymin=0, ymax=0.6,
-  xlabel={look-ahead $\tau$ [s]}, ylabel={tracking part [m]}, font=\footnotesize,
-  legend pos=north east, legend style={draw=none, fill=none, font=\scriptsize}, grid=major, grid style={black!8}]
-\addplot[PrimaryColor, very thick] coordinates {(0,0) (0.5,0.005) (1,0.09) (1.5,0.279) (2,0.386) (2.5,0.433) (3,0.464) (3.5,0.48) (4,0.483) (4.5,0.478) (5,0.468) (5.5,0.456) (6,0.442) (6.5,0.428) (7,0.414)};
-\addlegendentry{C, longitudinal}
-\addplot[black!55, thick, dashed] coordinates {(0,0) (0.5,0) (1,0.002) (1.5,0.006) (2,0.008) (2.5,0.01) (3,0.019) (3.5,0.023) (4,0.025) (4.5,0.028) (5,0.03) (5.5,0.031) (6,0.031) (6.5,0.031) (7,0.03)};
-\addlegendentry{D, longitudinal}
-\addplot[PrimaryColor, thin, dotted, mark=*, mark size=.8pt] coordinates {(0,0) (0.5,0.154) (1,0.442) (1.5,0.247) (2,0.217) (2.5,0.325) (3,0.169) (3.5,0.144) (4,0.162) (4.5,0.086) (5,0.075) (5.5,0.089) (6,0.088) (6.5,0.058) (7,0.049)};
-\addlegendentry{C = B, lateral}
-\end{axis}
-\end{tikzpicture}
+\includegraphics[page=3]{fig/figures.pdf}
 \caption{Margins at $\eps=0.05$ (\filepath{config/margins.yaml}). Left: the longitudinal margin of B, C and D; C's is 0.61\,m at 1\,s and 21.55\,m at 7\,s. Right: the part that is the car's own tracking error, small next to the prediction of other cars, and much smaller for D.}
 \label{fig:margins}
 \end{figure}

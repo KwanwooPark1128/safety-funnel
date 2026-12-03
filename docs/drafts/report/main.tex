@@ -2,16 +2,9 @@
 % Format: the team report template (template/style.cls, template/settings.tex).
 \documentclass[english,font=libertine,onecolumn]{template/style}
 
-\usepackage{acro,booktabs,array,amsmath,tikz,pgfplots}
-\pgfplotsset{compat=1.18}
-\usetikzlibrary{arrows.meta,positioning}
-\usepgfplotslibrary{external}
-\tikzexternalize
-\tikzset{external/system call={pdflatex \tikzexternalcheckshellescape -halt-on-error -interaction=batchmode -jobname "\image" "\string\def\string\tikzexternalrealjob{\tikzexternalrealjob}\string\input{main}"}}
-% Free Overleaf plan (10 s limit): reuse the stored fig-*.pdf. After changing a figure,
-% comment out the next line for one compile so that it is redrawn, then put it back.
-\tikzset{external/mode=graphics if exists}
-\tcbset{shield externalize}
+\usepackage{acro,booktabs,array,amsmath}
+% Figures are the pages of fig/figures.pdf, drawn from fig/figures.tex (see its header), so
+% that the free Overleaf plan compiles this document within its time limit.
 \input{content/report-format}
 \title{GapGuard}
 \subtitle{Merging from an Ending Lane with a Measured Safety Margin: Does a Cheap Planner Catch an Expensive One?}

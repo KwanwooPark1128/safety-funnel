@@ -1,0 +1,144 @@
+% Figures of the report, one per page; the report includes the pages of fig/figures.pdf.
+% Redraw: make main.tex the single line \input{fig/figures}, compile, save the PDF as
+% fig/figures.pdf, then restore main.tex. Fonts and sizes match the report (11 pt Libertine).
+\documentclass[11pt,tikz,border=2pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{libertine}
+\usepackage[scaled=0.92]{helvet}
+\usepackage[libertine,bigdelims,varbb]{newtxmath}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{arrows.meta,positioning}
+\definecolor{PrimaryColor}{HTML}{003380}
+\newcommand{\eps}{\varepsilon}
+\begin{document}
+% page 1: fig-road
+\begin{tikzpicture}[x=1mm,y=1mm,>=Stealth,
+  blk/.style={draw,rounded corners=1pt,minimum height=7mm,inner sep=2pt,align=center,font=\footnotesize}]
+  % road
+  \fill[black!6] (0,0) rectangle (150,21);
+  \fill[black!12] (0,-7) -- (95,-7) -- (105,0) -- (0,0) -- cycle;
+  \foreach \y in {7,14} \draw[white,line width=.8pt,dash pattern=on 4mm off 3mm] (0,\y) -- (150,\y);
+  \draw[black!50] (0,21) -- (150,21);
+  \draw[white,line width=.8pt,dash pattern=on 4mm off 3mm] (0,0) -- (95,0);
+  \draw[black!50] (0,-7) -- (95,-7) -- (105,0) -- (150,0);
+  \node[font=\scriptsize,anchor=west] at (151,3.5) {lane 0};
+  \node[font=\scriptsize,anchor=west] at (151,10.5) {lane 1};
+  \node[font=\scriptsize,anchor=west] at (151,17.5) {lane 2};
+  \node[font=\scriptsize,anchor=north] at (100,-7.5) {lane ends, $s=260$\,m};
+  % cars
+  \fill[PrimaryColor] (40,-5.4) rectangle (48,-1.6);
+  \node[font=\scriptsize,anchor=north] at (44,-7.5) {ego};
+  \fill[black!55] (18,1.6) rectangle (26,5.4);
+  \fill[black!55] (66,1.6) rectangle (74,5.4);
+  \fill[black!40] (55,8.6) rectangle (63,12.4);
+  \draw[<->,PrimaryColor] (26.5,3.5) -- node[above,font=\scriptsize] {gap} (65.5,3.5);
+  \draw[->,PrimaryColor,thick] (48,-3.5) .. controls (60,-3.5) and (64,3.5) .. (80,3.5);
+\end{tikzpicture}
+
+% page 2: fig-loop
+\begin{tikzpicture}[>=Stealth,node distance=4mm and 6mm,
+  blk/.style={draw,rounded corners=1pt,minimum height=7mm,inner sep=3pt,align=center,font=\footnotesize}]
+  \node[blk] (pl) {planner\\(A, B, C or D)\\10\,Hz};
+  \node[blk,right=of pl] (dl) {delay\\(counted\\compute)};
+  \node[blk,right=of dl] (tr) {Stanley + PI\\tracker\\50\,Hz};
+  \node[blk,right=of tr] (pt) {dynamic-bicycle\\plant\\200\,Hz};
+  \node[blk,below=of tr] (se) {sensor\\(pose noise)};
+  \node[blk,below=of pl] (tf) {traffic (IDM)\\reactive or not};
+  \draw[->] (pl) -- (dl); \draw[->] (dl) -- (tr); \draw[->] (tr) -- (pt);
+  \draw[->] (pt) |- (se); \draw[->] (se) -| (pl);
+  \draw[->] (tf) -- (pl);
+  \draw[->,dashed] (pt.south) |- ++(0,-14mm) -| node[pos=.25,below,font=\scriptsize] {true pose (reactive mode only)} (tf.south);
+\end{tikzpicture}
+
+% page 3: fig-margins
+\begin{tikzpicture}
+\begin{axis}[name=total, width=83.3mm, height=52mm, xmin=0, xmax=7, ymin=0, ymax=23,
+  xlabel={look-ahead $\tau$ [s]}, ylabel={longitudinal margin [m]}, font=\footnotesize,
+  legend pos=north west, legend style={draw=none, fill=none, font=\scriptsize}, grid=major, grid style={black!8}]
+\addplot[PrimaryColor, very thick] coordinates {(0,0) (0.5,0.134) (1,0.606) (1.5,1.451) (2,2.387) (2.5,3.452) (3,4.807) (3.5,6.367) (4,7.986) (4.5,9.751) (5,11.863) (5.5,14.118) (6,16.379) (6.5,18.785) (7,21.546)};
+\addlegendentry{C (measured)}
+\addplot[black!55, thick, dashed] coordinates {(0,0) (0.5,0.129) (1,0.518) (1.5,1.178) (2,2.009) (2.5,3.029) (3,4.362) (3.5,5.91) (4,7.528) (4.5,9.301) (5,11.425) (5.5,13.693) (6,15.968) (6.5,18.388) (7,21.162)};
+\addlegendentry{D (measured, own)}
+\addplot[orange!80!black, thick] coordinates {(0,11.468) (7,11.468)};
+\addlegendentry{B (one constant)}
+\end{axis}
+\begin{axis}[at={(total.east)}, anchor=west, xshift=14mm, width=83.3mm, height=52mm, xmin=0, xmax=7, ymin=0, ymax=0.6,
+  xlabel={look-ahead $\tau$ [s]}, ylabel={tracking part [m]}, font=\footnotesize,
+  legend pos=north east, legend style={draw=none, fill=none, font=\scriptsize}, grid=major, grid style={black!8}]
+\addplot[PrimaryColor, very thick] coordinates {(0,0) (0.5,0.005) (1,0.09) (1.5,0.279) (2,0.386) (2.5,0.433) (3,0.464) (3.5,0.48) (4,0.483) (4.5,0.478) (5,0.468) (5.5,0.456) (6,0.442) (6.5,0.428) (7,0.414)};
+\addlegendentry{C, longitudinal}
+\addplot[black!55, thick, dashed] coordinates {(0,0) (0.5,0) (1,0.002) (1.5,0.006) (2,0.008) (2.5,0.01) (3,0.019) (3.5,0.023) (4,0.025) (4.5,0.028) (5,0.03) (5.5,0.031) (6,0.031) (6.5,0.031) (7,0.03)};
+\addlegendentry{D, longitudinal}
+\addplot[PrimaryColor, thin, dotted, mark=*, mark size=.8pt] coordinates {(0,0) (0.5,0.154) (1,0.442) (1.5,0.247) (2,0.217) (2.5,0.325) (3,0.169) (3.5,0.144) (4,0.162) (4.5,0.086) (5,0.075) (5.5,0.089) (6,0.088) (6.5,0.058) (7,0.049)};
+\addlegendentry{C = B, lateral}
+\end{axis}
+\end{tikzpicture}
+
+% page 4: fig-tradeoff
+\begin{tikzpicture}
+\begin{axis}[name=sweep, width=83.3mm, height=6.2cm, font=\footnotesize,
+  title={(a) Each arm over $\eps$ (declared)}, title style={font=\footnotesize},
+  xlabel={merged [\% of runs]}, ylabel={ego at fault [\% of runs]},
+  xmin=74, xmax=96, ymin=-0.5, ymax=16, grid=major, grid style={gray!20},
+  error bars/error bar style={thin, opacity=.35}]
+\pgfplotsset{every axis plot/.append style={thick, mark size=1.8pt},
+  ebar/.style={error bars/.cd, x dir=both, x explicit, y dir=both, y explicit}}
+\addplot[black, only marks, mark=x, ebar] table[row sep=\\, x=x, y=y, x error plus=xp, x error minus=xm, y error plus=yp, y error minus=ym] {
+x y xp xm yp ym\\
+86.7 12.0 3.0 3.2 3.5 3.3\\
+};
+\addplot[blue!70!black, mark=square*, ebar] table[row sep=\\, x=x, y=y, x error plus=xp, x error minus=xm, y error plus=yp, y error minus=ym] {
+x y xp xm yp ym\\
+88.7 2.5 2.8 3.0 1.7 1.5\\
+88.7 0.7 3.0 3.0 0.8 0.7\\
+86.3 0.0 3.5 3.6 0.0 0.0\\
+80.5 0.0 4.2 4.5 0.0 0.0\\
+};
+\addplot[red!75!black, mark=*, ebar] table[row sep=\\, x=x, y=y, x error plus=xp, x error minus=xm, y error plus=yp, y error minus=ym] {
+x y xp xm yp ym\\
+91.2 2.5 2.8 3.0 1.8 1.5\\
+91.8 1.7 2.9 3.0 1.5 1.2\\
+91.5 1.7 2.8 3.2 1.5 1.2\\
+88.5 0.3 3.3 3.7 0.7 0.3\\
+};
+\addplot[green!45!black, mark=triangle*, ebar] table[row sep=\\, x=x, y=y, x error plus=xp, x error minus=xm, y error plus=yp, y error minus=ym] {
+x y xp xm yp ym\\
+78.8 9.8 4.0 4.0 3.2 2.8\\
+79.0 7.7 4.0 4.2 2.6 2.5\\
+78.5 7.0 4.2 4.3 2.7 2.5\\
+78.0 6.5 4.3 4.3 2.8 2.5\\
+};
+\addplot[green!45!black, only marks, mark=triangle, mark size=2.6pt, ebar] table[row sep=\\, x=x, y=y, x error plus=xp, x error minus=xm, y error plus=yp, y error minus=ym] {
+x y xp xm yp ym\\
+88.8 5.7 2.7 3.0 2.5 2.4\\
+};
+\node[font=\scriptsize, red!75!black, anchor=south west] at (axis cs:91.2,2.5) {0.20};
+\node[font=\scriptsize, red!75!black, anchor=north west] at (axis cs:88.5,0.3) {0.01};
+\node[font=\scriptsize, blue!70!black, anchor=south east] at (axis cs:88.7,2.5) {0.20};
+\node[font=\scriptsize, blue!70!black, anchor=south east] at (axis cs:80.5,0.0) {0.01};
+\end{axis}
+\begin{axis}[at={(sweep.east)}, anchor=west, xshift=14mm, width=83.3mm, height=6.2cm, font=\footnotesize,
+  title={(b) Most merges within an allowed at-fault rate}, title style={font=\footnotesize},
+  xlabel={allowed at-fault rate (levels, not to scale)}, ylabel={merged [\% of runs]},
+  xmin=-0.5, xmax=5.5, ymin=72, ymax=95, xtick={0,1,2,3,4,5}, xticklabels={0\%,0.5\%,1\%,2\%,5\%,10\%},
+  grid=major, grid style={gray!20},
+  legend style={at={(0.03,0.03)}, anchor=south west, font=\scriptsize, cells={anchor=west}}]
+\fill[blue!70!black, opacity=.08] (axis cs:-0.5,72) rectangle (axis cs:0.5,95);
+\fill[black, opacity=.04] (axis cs:0.5,72) rectangle (axis cs:2.5,95);
+\fill[red!75!black, opacity=.08] (axis cs:2.5,72) rectangle (axis cs:5.5,95);
+\node[font=\scriptsize, anchor=north] at (axis cs:0,94.6) {B only};
+\node[font=\scriptsize, anchor=north] at (axis cs:1.5,94.6) {B $\approx$ C};
+\node[font=\scriptsize, anchor=north] at (axis cs:4,94.6) {C ahead};
+\addlegendimage{black, only marks, mark=x}\addlegendentry{A, no margin}
+\addlegendimage{blue!70!black, thick, mark=square*}\addlegendentry{B, constant margin}
+\addlegendimage{red!75!black, thick, mark=*}\addlegendentry{C, measured margin}
+\addlegendimage{green!45!black, thick, mark=triangle*}\addlegendentry{D, latency on}
+\addlegendimage{green!45!black, only marks, mark=triangle, mark size=2.6pt}\addlegendentry{D, latency off}
+\addplot[blue!70!black, thick, mark=square*, mark size=1.8pt, forget plot] coordinates {(0,86.3) (1,86.3) (2,88.7) (3,88.7) (4,88.7) (5,88.7)};
+\addplot[red!75!black, thick, mark=*, mark size=1.8pt, forget plot] coordinates {(1,88.5) (2,88.5) (3,91.8) (4,91.8) (5,91.8)};
+\addplot[green!45!black, only marks, mark=triangle*, mark size=2.2pt, forget plot] coordinates {(5,79.0)};
+\addplot[green!45!black, only marks, mark=triangle, mark size=2.6pt, forget plot] coordinates {(5.15,88.8)};
+\end{axis}
+\end{tikzpicture}
+\end{document}

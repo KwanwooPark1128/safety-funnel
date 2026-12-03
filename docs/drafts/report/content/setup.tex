@@ -10,45 +10,10 @@
 
 \begin{figure}[t]
 \centering\small
-\tikzsetnextfilename{fig-road}
-\begin{tikzpicture}[x=1mm,y=1mm,>=Stealth,
-  blk/.style={draw,rounded corners=1pt,minimum height=7mm,inner sep=2pt,align=center,font=\footnotesize}]
-  % road
-  \fill[black!6] (0,0) rectangle (150,21);
-  \fill[black!12] (0,-7) -- (95,-7) -- (105,0) -- (0,0) -- cycle;
-  \foreach \y in {7,14} \draw[white,line width=.8pt,dash pattern=on 4mm off 3mm] (0,\y) -- (150,\y);
-  \draw[black!50] (0,21) -- (150,21);
-  \draw[white,line width=.8pt,dash pattern=on 4mm off 3mm] (0,0) -- (95,0);
-  \draw[black!50] (0,-7) -- (95,-7) -- (105,0) -- (150,0);
-  \node[font=\scriptsize,anchor=west] at (151,3.5) {lane 0};
-  \node[font=\scriptsize,anchor=west] at (151,10.5) {lane 1};
-  \node[font=\scriptsize,anchor=west] at (151,17.5) {lane 2};
-  \node[font=\scriptsize,anchor=north] at (100,-7.5) {lane ends, $s=260$\,m};
-  % cars
-  \fill[PrimaryColor] (40,-5.4) rectangle (48,-1.6);
-  \node[font=\scriptsize,anchor=north] at (44,-7.5) {ego};
-  \fill[black!55] (18,1.6) rectangle (26,5.4);
-  \fill[black!55] (66,1.6) rectangle (74,5.4);
-  \fill[black!40] (55,8.6) rectangle (63,12.4);
-  \draw[<->,PrimaryColor] (26.5,3.5) -- node[above,font=\scriptsize] {gap} (65.5,3.5);
-  \draw[->,PrimaryColor,thick] (48,-3.5) .. controls (60,-3.5) and (64,3.5) .. (80,3.5);
-\end{tikzpicture}
+\includegraphics[page=1]{fig/figures.pdf}
 
 \vspace{3mm}
-\tikzsetnextfilename{fig-loop}
-\begin{tikzpicture}[>=Stealth,node distance=4mm and 6mm,
-  blk/.style={draw,rounded corners=1pt,minimum height=7mm,inner sep=3pt,align=center,font=\footnotesize}]
-  \node[blk] (pl) {planner\\(A, B, C or D)\\10\,Hz};
-  \node[blk,right=of pl] (dl) {delay\\(counted\\compute)};
-  \node[blk,right=of dl] (tr) {Stanley + PI\\tracker\\50\,Hz};
-  \node[blk,right=of tr] (pt) {dynamic-bicycle\\plant\\200\,Hz};
-  \node[blk,below=of tr] (se) {sensor\\(pose noise)};
-  \node[blk,below=of pl] (tf) {traffic (IDM)\\reactive or not};
-  \draw[->] (pl) -- (dl); \draw[->] (dl) -- (tr); \draw[->] (tr) -- (pt);
-  \draw[->] (pt) |- (se); \draw[->] (se) -| (pl);
-  \draw[->] (tf) -- (pl);
-  \draw[->,dashed] (pt.south) |- ++(0,-14mm) -| node[pos=.25,below,font=\scriptsize] {true pose (reactive mode only)} (tf.south);
-\end{tikzpicture}
+\includegraphics[page=2]{fig/figures.pdf}
 \caption{The merge (top) and the closed loop every arm runs in (bottom). Only the planner and its margin differ between arms.}
 \label{fig:setup}
 \end{figure}
