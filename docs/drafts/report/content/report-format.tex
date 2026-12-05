@@ -1,6 +1,17 @@
 % Report-wide helpers (kept small; the class does the layout).
 \setlength{\emergencystretch}{1.5em}
+% Compact spacing; retain the template's 11 pt body and page margins.
+\RedeclareSectionCommand[beforeskip=1.5ex,afterskip=.7ex]{section}
+\RedeclareSectionCommand[beforeskip=1.2ex,afterskip=.5ex]{subsection}
+\RedeclareSectionCommand[beforeskip=.55\baselineskip,afterskip=1em,runin=true]{paragraph}
+\setlist[itemize]{nosep,leftmargin=1.5em}
+\setlength{\textfloatsep}{8pt}
+\setlength{\intextsep}{7pt}
+\setlength{\floatsep}{6pt}
 \newcommand{\filepath}[1]{\nolinkurl{#1}}
 % A number that waits for the held-out runs: shown in the PDF, easy to grep.
 \newcommand{\heldout}[1][held-out]{\highlight{\textsf{\small[#1]}}}
 \newcommand{\eps}{\varepsilon}
+% The report has two parts: the design (pages 1-2) and the results (from page 3).
+\newcommand{\reportpart}[2]{\par\bigskip\noindent{\usekomafont{disposition}\Large\color{PrimaryColor}#1}\par\nobreak
+  \noindent{\sffamily\small #2}\par\nobreak\medskip}

@@ -1,44 +1,54 @@
-\section{Results}\label{sec:results}
-% Every number in this section is in results/2026-12-03-pass-criteria.md (tools/pass_criteria.py),
-% computed from the held-out runs of PR #11 and PR #12 at frozen-v1; S5 is in
-% results/2026-12-03-s5-margin-exceedance.md (tools/margin_exceedance.py, PR #13).
+\section{Held-out results}\label{sec:results}
+% Sources: results/2026-12-03-pass-criteria.md and heldout-*/summary.md.
+Each arm has 600 runs per setting: 300 scenes in each of two traffic modes. All runs remain in the denominator, including void runs. We first show modes separately, as planned; pooled figures below summarise the same paired scenes. Percentage-point differences are denoted pp.
 
-All results are from the held-out split: 300 scenes, each in both traffic modes, 600 runs per arm and setting. Rates pool the two modes; intervals are 95\% paired-bootstrap intervals over scenes.
+\par\smallskip\noindent\begin{minipage}{\linewidth}\centering
+\includegraphics[width=\linewidth,page=4]{fig/figures.pdf}
+\captionof{figure}{Held-out merge--traffic-fault trade-off by mode, with 95\% bootstrap intervals. Lower and further right is preferable. Curves connect $\eps=0.20$, 0.10, 0.05 and 0.01; A is a single point. The hollow D marker removes delay only at $\eps=0.05$. Lines do not establish performance between tested settings; a zero-fault bootstrap interval does not establish zero population risk.}\label{fig:tradeoff}
+\end{minipage}\par\smallskip
 
-\subsection{Where the trade stops paying}\label{sec:tradeoff}
-Figure~\ref{fig:tradeoff}a puts every arm on both axes at once. With its compute charged, D is dominated at every $\eps$: C merges 10.5--13.0\,pp more often and is at fault 5.3--7.3\,pp less often, and every paired interval excludes zero. Removing D's delay moves it 10.3\,pp to the right but hardly down. Against that D, C merges as often ($+2.7$\,pp, $[-0.3, 5.7]$) and is at fault less often ($-4.0$\,pp, $[-6.5,-1.8]$).
+\subsection{What the four-arm comparison establishes}\label{sec:tradeoff}
+At the declared operating point, C merges more often than D with counted delay: $+13.0$\,pp $[8.3,17.7]$, and triggers the traffic-fault metric less often: $-5.3$\,pp $[-8.2,-2.5]$. This observed advantage persists across the tested $\eps$ values in the pooled results. It applies to the implemented optimiser, its margin and this latency model; Section~\ref{sec:diagnosis} explains the confounds.
 
-Against the constant margin, C merges more at every $\eps$ ($+2.5$ to $+8.0$\,pp, all intervals above zero). What it pays for that depends on $\eps$: nothing at $\eps=0.20$, where both arms are at fault in 2.5\% of runs; 1.7\,pp at $\eps=0.05$, where C is at fault in 10 runs from 6 scenes and B in none ($[0.5, 3.2]$).
+Compared with B, C gains $5.2$\,pp of merges $[2.5,7.8]$, but adds $1.7$\,pp of traffic-fault runs $[0.5,3.2]$. Therefore S2 fails. Its fault excess comes from six scene seeds against none; the scene-level sign test gives $p=0.031$ before and $p=0.063$ after Holm correction. Failure to reject the difference does not demonstrate equal safety, and an unadjusted bootstrap interval need not give the same judgement as this corrected sign test.
 
-Figure~\ref{fig:tradeoff}b reads the same sweep the other way round, after the fact and so exploratory: for an allowed at-fault rate, the most each arm merges with an $\eps$ that keeps within it. Only B reaches zero at-fault runs (86.3\% merged). From 0.5\% to 1\% B and C are within 0.2\,pp; from 2\% on, C merges 3.1\,pp more; D trails at every level. The trade therefore stops paying where fewer than about one run in two hundred may be at fault. There C's margin is 32.9\,m at 7\,s, but still under a metre in the first second (0.88\,m at 1\,s).
+\par\smallskip\noindent\begin{minipage}{\linewidth}\centering\small
+\captionof{table}{Pooled outcomes at $\eps=0.05$, large noise, delay on. Merge, traffic fault and collision are separate measures; faults may occur in merged runs. Road-departure entries show reactive + non-reactive counts out of 600.}\label{tab:outcomes}
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Arm & Merged [\%] & Traffic fault [\%] & Any collision [\%] & Road departure [runs]\\\midrule
+A & 86.7 & 12.0 & 10.3 & $5+5$\\
+B & 86.3 & 0.0 & 3.3 & $10+13$\\
+C & 91.5 & 1.7 & 1.0 & $11+11$\\
+D & 78.5 & 7.0 & 6.5 & $27+21$\\\bottomrule
+\end{tabular}\end{minipage}\par\smallskip
+B's zero traffic-fault count is not collision-free operation: 20 non-reactive runs end in collision, attributed away from the ego by this judge. Road departures are also present (Table~\ref{tab:outcomes}). Thus none of these single metrics alone establishes safe merging.
 
-\begin{figure}[t]
-\centering
-\includegraphics[page=4]{fig/figures.pdf}
-\caption{Held-out runs, both traffic modes. (a) The conclusion figure declared before any result: each arm a curve over $\eps$ from 0.20 (top) to 0.01 (bottom); lower and further right is better; bars are 95\% bootstrap intervals of each rate, wider than the paired differences in the text because the arms share their scenes. (b) The same runs read per allowed at-fault rate (exploratory): the most an arm merges with any tested $\eps$ that stays within the limit; A needs 12\%.}
-\label{fig:tradeoff}
-\end{figure}
+\subsection{Compute, traffic response and sensitivity}\label{sec:compute}
+For C and D, the p99 across runs of each run's \emph{largest counted delay} is 30\,ms and 5.27\,s, respectively, a ratio of about 1/175. Their medians are 20\,ms and 3.2\,s. These are counted-delay summaries, not pooled per-call wall-clock percentiles. The separately logged median of per-run wall p99 is 27.2\,ms for C and 11\,008\,ms for D, measured under 30-way batch load and indicative only.
 
-\subsection{Pass criteria}\label{sec:verdicts}
-Table~\ref{tab:verdicts} gives the verdicts at the declared operating point. They are read from the point estimates, as the criteria are worded. The tests compare arms within each scene, counting a scene once over its two modes, and are Holm-corrected over the three declared pairs.
+\par\smallskip\noindent\begin{minipage}{\linewidth}\centering
+\includegraphics[width=.82\linewidth,page=2]{fig/figures.pdf}
+\captionof{figure}{Shared feedback loop. Counted delay postpones plan activation; traffic reacts to true ego motion only in reactive mode. Supplied traffic state and pose noise do not constitute a camera perception stack.}\label{fig:loop}
+\end{minipage}\par\smallskip
 
-\begin{table}[t]
-\centering\small\renewcommand{\arraystretch}{1.12}
-\caption{Verdicts on the held-out split ($\eps=0.05$, large noise, latency on). ``Scenes $x{:}y$'': scenes where the first-named arm's count is higher or lower. $p$: exact test, Holm-corrected over the three declared pairs.}\label{tab:verdicts}
-\begin{tabular}{@{}lp{.70\linewidth}l@{}}\toprule
-\textbf{ID} & \textbf{Measured} & \textbf{Verdict}\\\midrule
-S1 & at fault: A 12.0\%, B 0.0\%; scenes 44:0, $p<10^{-12}$ & pass\\
-S2 & merged: C 91.5\%, B 86.3\% (scenes 31:7, $p=3.5\cdot10^{-4}$); at fault: C 1.7\%, B 0.0\% (scenes 6:0, $p=0.063$; 0.031 before correction) & \textbf{fail}\\
-S3 & collisions: C 1.0\%, D 6.5\%, difference $-5.5$\,pp $[-7.5,-3.7]$ against a limit of $+1.0$; merged C/D $=1.17$ $[1.10, 1.24]$ against 0.95 & pass\\
-S4 & largest counted delay per run, 99th percentile: C 30\,ms, D 5.27\,s (1/175) & pass\\
-S5 & exceedance on unseen data (60 hold-out trajectories, 18 exiD recordings): longitudinal bound at most 2.4\%; lateral tracking part 15.0\% $[7.1, 26.6]$ at $\tau=5$\,s & \textbf{fail} (lateral)\\
-S6 & merged in reactive traffic: A 93.3\%, B 90.7\%, C 92.7\%, D 82.3\% & \textbf{fail} (D)\\
-S7 & seeds 0--9 rerun at \texttt{frozen-v1} on a second machine: 60/60 and 20/20 outcomes identical & pass\\
-S8 & C's merge lead over D is larger in non-reactive than in reactive traffic ($+15.7$ against $+10.3$\,pp, difference $[-9.0,-1.7]$); its at-fault lead does not differ ($[-3.7, 1.0]$\,pp) & reported\\\bottomrule
-\end{tabular}
-\end{table}
+Removing D's delay at $\eps=0.05$ increases its pooled merge rate from 78.5\% to 88.8\%, while traffic fault changes from 7.0\% to 5.7\%. Against delay-free D, C's merge difference is $+2.7$\,pp $[-0.3,5.7]$: no resolved difference, not an equivalence result. C's traffic-fault difference is $-4.0$\,pp $[-6.5,-1.8]$ (pointwise, exploratory). Delay removal leaves all 1800 A--C terminal outcomes unchanged; noise ablations move rates by at most 1.8\,pp.
 
-S2 fails as worded. C merges more than B, as hypothesised, but C is at fault more often than B. That excess rests on six scenes against none; after the Holm correction ($p=0.063$) it cannot be told from chance at the 5\% level. The criterion asks for no more violations than B, however, and C has more, so we report S2 as failed. S6 fails for D alone, and through its compute: without the delay, D merges 94.7\% of reactive runs. S5 fails on the lateral part of the margin only (Section~\ref{sec:diagnosis}).
+Reactive traffic helps D's merges reach 82.3\%, but this is below S6's 90\% target; without delay it reaches 94.7\%. C's merge lead over D is larger in non-reactive traffic ($15.7$ against $10.3$\,pp; reactive minus non-reactive difference $-5.3$\,pp $[-9.0,-1.7]$). The corresponding fault-lead difference is unresolved $[-3.7,1.0]$. These mode comparisons are exploratory.
 
-\subsection{Compute and sensitivity}\label{sec:compute}
-A run's largest counted delay is 20\,ms for C at the median and 3.2\,s for D. D's plan is therefore often seconds old when it takes effect, and that costs it 10.3\,pp of merges (78.5\% with the delay, 88.8\% without). A--C's 20--30\,ms changes no outcome at all: with the delay removed, all 1800 A--C runs ended as before. Wall-clock times, taken with 30 runs in parallel, tell the same story (a run's 99th percentile, median over runs: C 27\,ms, D 11\,s) but are indicative only. Sensor noise hardly matters: across the three noise levels, no arm's merge or at-fault rate moves by more than 1.8\,pp.
+\subsection{Declared pass criteria}\label{sec:verdicts}
+The point-estimate rules are retained as declared, including failed criteria. S1, S3 and S4 pass; S2, S5 and S6 fail; S8 is descriptive. S7 is recorded as passed in the team design, but the actual second-machine transcript is not archived with the checked result files; Appendix~\ref{app:criteria} distinguishes that reported status from directly inspectable evidence. Table~\ref{tab:criteria-main} provides the short reading; the full measurements and tests are in the appendix.
+
+\par\smallskip\noindent\begin{minipage}{\linewidth}\centering\small
+\captionof{table}{Declared criteria: compact reading. Reported S7 status awaits an archived transcript; S4 uses the available timing summaries.}\label{tab:criteria-main}
+\begin{tabular}{@{}lp{.64\linewidth}l@{}}\toprule
+ID & Requirement at the declared operating point & Status\\\midrule
+S1 & A has more traffic faults than B & pass\\
+S2 & C merges more than B without more traffic faults & fail\\
+S3 & C meets D-relative collision and merge tolerances & pass\\
+S4 & C planning-time summary is at most one fifth of D's & pass\\
+S5 & C's margin exceedance stays at or below 5\% & fail\\
+S6 & Every arm merges in at least 90\% of reactive runs & fail (D)\\
+S7 & Second-machine reproduction & reported pass\\
+S8 & Whether C--D changes across traffic modes & descriptive\\\bottomrule
+\end{tabular}\end{minipage}\par\smallskip
+Neither a failed criterion nor a non-significant test was repaired by changing the method after the hold-out.

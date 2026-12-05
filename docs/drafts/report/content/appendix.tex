@@ -1,0 +1,116 @@
+\reportpart{Appendix}{Supporting evidence and reproduction; outside the six-page body}
+
+\section{Reproduction and claim provenance}\label{app:reproduce}
+\paragraph{Code and freeze.} Repository: \url{https://github.com/KwanwooPark1128/safety-funnel}. The annotated tag \texttt{frozen-v1} (tag object \texttt{8e4718e}) points to commit \texttt{a5957dd}, which every held-out batch records. Their simulation code and frozen configuration equal the tagged method; later commits add reports and analysis. Each batch's \filepath{run.json} records the exact command, seeds, configuration SHA-256 hashes, versions and thread count. The checked batches use Python 3.12.16, NumPy 2.5.3, CasADi 3.8.0 and one BLAS thread per planner. Their 30 parallel jobs affect wall times, not counted delay.
+
+\paragraph{Reproduce the analysis, not the test episodes.} From a pinned environment at the reported revision, the following reads the already archived batches and prints the numerical report. It does not simulate a new episode:
+\begin{quote}\small\ttfamily
+python tools/pass\_criteria.py --prefix heldout
+\end{quote}
+The default analysis uses 10\,000 resamples and generator seed 0. Raw exiD recordings are not redistributed. Their absence does not prevent analysis of the archived simulation rows. The S5 recording-level calculation needs the licensed data; its completed report is used here rather than rerunning it.
+
+\begin{center}\small\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.23\linewidth}>{\raggedright\arraybackslash}p{.72\linewidth}@{}}\toprule
+\textbf{Claim/data} & \textbf{Archived source under the repository root}\\\midrule
+Rates, paired intervals, S1--S4, S6, S8 & \filepath{results/2026-12-03-pass-criteria.md}, producer commit \texttt{aafdbb0}; command and batch provenance in its header\\
+Terminal counts and raw RSS & \filepath{results/runs/heldout-abc-eps0.05/summary.md} and \filepath{results/runs/heldout-d-eps0.05/summary.md}\\
+C's fault causes & \filepath{results/2026-12-03-c-fault-diagnosis-heldout.md}\\
+D's fault causes, delay removed & \filepath{results/2026-12-03-d-fault-diagnosis-heldout-latency-zero.md}\\
+S5, source-wise exceedance & \filepath{results/2026-12-03-s5-margin-exceedance.md}, producer commit \texttt{d420998}\\
+Search/margin counterfactuals & \filepath{results/2026-12-02-search-or-margin-latency-work.md} and \filepath{results/2026-12-02-search-or-margin-latency-zero.md} (design split)\\
+Generator checks & \filepath{results/scene_validation.md}\\
+Fitted margin magnitudes & \filepath{config/margins.yaml}, \filepath{results/margin_budget.md}\\\bottomrule
+\end{tabular}\end{center}
+The figures use the stored numerical tables and margin map without new resampling or rerunning held-out scenes. The November personal-development A--D numbers and learned-candidate demonstrations are not mixed with this frozen comparison.
+
+\clearpage
+\section{Declared criteria and evidence status}\label{app:criteria}
+The thresholds are the S1--S8 rules of \filepath{DESIGN.md}, Section 9.4, at $\eps=0.05$, large noise and delay on. Verdicts follow the analysis tool's point-estimate interpretation; confidence intervals and corrected tests describe uncertainty separately.
+
+\begin{center}\small\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{.29\linewidth}>{\raggedright\arraybackslash}p{.49\linewidth}l@{}}\toprule
+ID & Criterion & Archived measurement & Status\\\midrule
+S1 & A at fault more than B & 12.0\% versus 0.0\%; sign counts 44:0; corrected $p<10^{-12}$ & pass\\
+S2 & C merges more than B, no more often at fault & 91.5\% versus 86.3\% merges; 1.7\% versus 0.0\% traffic fault & fail\\
+S3 & C collision rate $\le$ D + 1\,pp; merges $\ge$ 95\% of D & Collision difference $-5.5$\,pp $[-7.5,-3.7]$; merge ratio 1.166 $[1.102,1.235]$ & pass\\
+S4 & C p99 planning time $\le$ D/5 & Counted-summary ratio 0.0057; wall-summary ratio 0.0025 & pass$^*$\\
+S5 & Margin exceedance $\le$ 5\% & C lateral 15.0\% at 5\,s; longitudinal source-wise point-estimate sum $\le$ 2.4\% & fail\\
+S6 & Every arm merges $\ge$ 90\% in reactive traffic & A 93.3\%, B 90.7\%, C 92.7\%, D 82.3\% & fail (D)\\
+S7 & Same result on a second machine & Team design records pass; completed matching transcript not in checked result files & reported\\
+S8 & Does C--D change across traffic modes? & Merge advantage changes; fault-advantage interval includes zero & descriptive\\\bottomrule
+\end{tabular}\end{center}
+$^*$S4 uses two archived operational summaries: p99 over per-run maximum counted delays, and the median of per-run wall p99. The full per-call sequence is not archived, so a pooled per-call p99 cannot be reconstructed. Both recorded summaries satisfy the threshold; the 1/175 factor refers only to the first.
+
+\paragraph{S7 evidence gap.} The team design lists S7 as passed; the analysis report refers to PRs \#11--\#12. The stored task file specifies expected 60/60 A--C and 20/20 D matches on seeds 0--9, but contains no completed transcript. These counts are not reverified here. The transcript should be attached for submission.
+
+\section{Statistical unit and interpretation}\label{app:statistics}
+For each scene seed, the sign tests compare the two arms' event counts summed over its reactive and non-reactive runs. Tied scene counts are omitted. This is an exact sign test on paired \emph{scene counts}; it is not an ordinary McNemar test on 600 independent binary pairs. Wilcoxon tests use per-scene fault-frame differences. All seven tests below form one Holm family.
+
+\begin{center}\small\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}llllrrll@{}}\toprule
+Pair & Outcome & Test & Unit & $+$ & $-$ & Raw $p$ & Holm $p$\\\midrule
+A--B & traffic fault & sign & scene & 44 & 0 & $1.14\cdot10^{-13}$ & $7.96\cdot10^{-13}$\\
+A--B & fault frames & Wilcoxon & scene & 33 & 0 & $5.39\cdot10^{-7}$ & $2.15\cdot10^{-6}$\\
+C--B & merged & sign & scene & 31 & 7 & 0.000116 & 0.000349\\
+C--B & traffic fault & sign & scene & 6 & 0 & 0.0312 & 0.0625\\
+C--B & fault frames & Wilcoxon & scene & 6 & 0 & 0.0312 & 0.0625\\
+C--D & collision & sign & scene & 1 & 32 & $7.92\cdot10^{-9}$ & $4.75\cdot10^{-8}$\\
+C--D & merged & sign & scene & 63 & 17 & $2.27\cdot10^{-7}$ & $1.13\cdot10^{-6}$\\\bottomrule
+\end{tabular}\end{center}
+For sign tests, $+$/$-$ count scenes where the first arm has more/fewer events; for Wilcoxon rows they describe the direction of nonzero frame differences. The bootstrap resamples scene seeds, preserving the paired arms and both traffic modes. Its intervals are pointwise and unadjusted across the sweep. They are not simultaneous bands or the inversion of the corrected sign test. In particular, when an arm has no observed faults, this bootstrap returns $[0,0]$: that degeneracy is not evidence of zero population risk. No equivalence conclusion is drawn from an interval that includes zero. S8, ablations, fault-cause counts and selected-budget readings are exploratory.
+
+\clearpage
+\section{Terminal outcomes and the traffic-fault metric}\label{app:outcomes}
+Each row below contains 300 runs at the declared operating point. R is reactive, NR non-reactive. The five terminal columns partition the runs; traffic fault and raw RSS are separate overlapping flags. Invalid-scene and induced traffic--traffic collision counts are zero in these batches. Void runs remain included.
+
+\begin{center}\small\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}llrrrrrrr@{}}\toprule
+Arm & Mode & Merged & Collision & Off road & Stopped & Timeout & Traffic fault & Raw RSS\\\midrule
+A & R  & 280 & 11 & 5 & 3 & 1 & 36 & 202\\
+A & NR & 240 & 51 & 5 & 2 & 2 & 36 & 203\\
+B & R  & 272 & 0 & 10 & 8 & 10 & 0 & 179\\
+B & NR & 246 & 20 & 13 & 9 & 12 & 0 & 177\\
+C & R  & 278 & 0 & 11 & 6 & 5 & 4 & 191\\
+C & NR & 271 & 6 & 11 & 7 & 5 & 6 & 191\\
+D & R  & 247 & 4 & 27 & 21 & 1 & 22 & 190\\
+D & NR & 224 & 35 & 21 & 18 & 2 & 20 & 189\\\bottomrule
+\end{tabular}\end{center}
+The judge uses the ratio of an RSS safe longitudinal distance to actual gap, and training p95 thresholds specific to cut-in behind a leader, cut-in ahead of a follower, and following (8.324, 12.863 and 6.222). This human calibration changes the original RSS yardstick; it is the project's comparative operational definition. Non-reactive traffic can hit an ego that the calibrated judge does not blame. Raw RSS flags many more runs, and neither flag includes every failure mode of the complete driving task. These distinctions explain why B can have zero traffic faults while still colliding or leaving the road.
+
+\section{Data separation and margin validation}\label{app:data}
+There are three distinct splits, with distinct roles:
+\begin{itemize}
+\item \emph{exiD recordings:} 75 training / 18 excluded from fitting. \filepath{config/prediction_error.yaml}, field \texttt{what}, explicitly assigns the 18 to ``choosing the predictor, testing the margin.'' They support a fit-excluded coverage check, but not an entirely selection-independent test. Recording comparisons also informed scene-range choices before the simulation freeze.
+\item \emph{Simulation scenes:} seeds 0--249 for development; 1000--1299 for the fixed-system comparison after the freeze. These are new draws from the same generator, not a new road or a new human population.
+\item \emph{Margin tracking trajectories:} reserved seeds 7000--7059, 60 per arm, tested once in the archived S5 run. Each planner chooses a plan without traffic and the shared plant tracks it with large noise. No fallback starts were omitted in the reported C/D samples.
+\end{itemize}
+The S5 tool compares each source against its own margin part at each $\tau$. Its longitudinal diagnostic adds empirical tracking and prediction exceedance estimates from separate samples. It does not observe their joint closed-loop event. Population union bounds require valid population marginal bounds in the deployment distribution; zero of 60 and a recording-correlated prediction sample do not certify these. The reported Clopper--Pearson intervals are pointwise, with a binomial sampling interpretation; no recording-cluster or across-horizon adjustment was applied. D's printed sum can exceed 100\%, underscoring that this is an untruncated diagnostic sum, not a directly measured probability.
+
+\clearpage
+\section{Implementation decisions and risk controls}\label{app:implementation}
+
+\begin{center}\small\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.25\linewidth}>{\raggedright\arraybackslash}p{.69\linewidth}@{}}\toprule
+Decision & Rationale and qualification\\\midrule
+Measured rather than arbitrary margin & Ties inflation to recorded errors. Calibration is empirical and must be checked; it supplies no invariant funnel.\\
+B and C from the same sources & Isolates longitudinal look-ahead conditioning while retaining the same lateral map, model and search.\\
+Dynamic plant above both planning models & Both encounter model and actuator mismatch under the same tracker; results remain specific to this plant and controller.\\
+D: per-gap, warm-started IPOPT & Reduces local-optimiser gap-selection failure, shares objective/checks, and uses a deadline derived from useful horizon. Does not isolate model fidelity or represent every MPC.\\
+Counted delay and logged wall time & Makes state evolution independent of batch load. Solver construction is separately logged and excluded; the delay fit has state-dependent errors.\\
+Freeze and failed-criterion retention & Keeps development from being mistaken for a fresh test. New methods or margin recalibration need new declared validation, not adjustment of these results.\\\bottomrule
+\end{tabular}\end{center}
+Before the freeze, the road-extension fix, locked environment, one-thread planners and design-split replays addressed concrete implementation risks. The S7 transcript remains an evidence item to attach. A fail-safe controller, calibrated clearance constraint, additional road geometries and camera/CARLA integrations are future work rather than demonstrated functionality.
+
+\section{Exploratory reading at selected fault budgets}\label{app:exploratory}
+This table selects, \emph{after observing the sweep}, the tested setting with the most merges subject to a limit on the observed pooled traffic-fault rate. It is descriptive selection on the test results, not a deployable tuning rule or a population-risk guarantee. D without delay is available only at $\eps=0.05$.
+\begin{center}\small\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Observed fault limit & B merged [\%] & C merged [\%] & D delay on [\%] & D delay off [\%]\\\midrule
+0\%   & 86.3 & --- & --- & ---\\
+0.5\% & 86.3 & 88.5 & --- & ---\\
+1\%   & 88.7 & 88.5 & --- & ---\\
+2\%   & 88.7 & 91.8 & --- & ---\\
+5\%   & 88.7 & 91.8 & --- & ---\\
+10\%  & 88.7 & 91.8 & 79.0 & 88.8\\\bottomrule
+\end{tabular}\end{center}
+At 0.5\% the point-estimate merge difference is 2.2\,pp, whereas at 1\% it is $-0.2$\,pp. These distinct observations do not establish a general equivalence range. No precise crossover or safe fault threshold is inferred. No density split is shown: the design required exiD-derived boundaries, and no boundaries were declared before the results.
