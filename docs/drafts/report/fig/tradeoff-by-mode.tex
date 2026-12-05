@@ -1,0 +1,77 @@
+% Generated from results/2026-12-03-pass-criteria.md, conclusion-figure table.
+% No new simulation or resampling; rounded stored coordinates and intervals.
+\begin{tikzpicture}
+\pgfplotsset{ebar/.style={error bars/.cd,x dir=both,x explicit,y dir=both,y explicit}}
+\begin{axis}[name=reactive,legend to name=modelegend,legend columns=5,legend style={draw=none,font=\scriptsize,cells={anchor=west},column sep=6pt},width=83.3mm,height=65mm,font=\footnotesize,title={Reactive traffic},title style={font=\footnotesize},xlabel={merged [\% of runs]},ylabel={traffic fault [\% of runs]},xmin=66,xmax=99,ymin=-0.6,ymax=17,grid=major,grid style={black!8},error bars/error bar style={thin,opacity=.4}]
+\addplot[black,only marks,mark=x,mark size=1.8pt,ebar] table[row sep=\\,x=x,y=y,x error plus=xp,x error minus=xm,y error plus=yp,y error minus=ym] {
+x y xp xm yp ym\\
+93.3 12.0 2.7 3.0 3.7 3.3\\
+};
+\addlegendentry{A: no margin}
+\addplot[orange!85!black,thick,mark=square*,mark size=1.8pt,ebar] table[row sep=\\,x=x,y=y,x error plus=xp,x error minus=xm,y error plus=yp,y error minus=ym] {
+x y xp xm yp ym\\
+94.7 2.0 2.3 2.7 1.7 1.3\\
+94.7 0.3 2.3 2.7 0.7 0.3\\
+90.7 0.0 3.3 3.4 0.0 0.0\\
+82.3 0.0 4.4 4.3 0.0 0.0\\
+};
+\addlegendentry{B: constant}
+\addplot[PrimaryColor,very thick,mark=*,mark size=1.8pt,ebar] table[row sep=\\,x=x,y=y,x error plus=xp,x error minus=xm,y error plus=yp,y error minus=ym] {
+x y xp xm yp ym\\
+94.7 2.0 2.3 2.7 1.7 1.3\\
+94.0 1.3 2.7 2.7 1.4 1.0\\
+92.7 1.3 2.6 3.0 1.4 1.0\\
+90.0 0.3 3.3 3.7 0.7 0.3\\
+};
+\addlegendentry{C: measured}
+\addplot[green!45!black,thick,mark=triangle*,mark size=1.8pt,ebar] table[row sep=\\,x=x,y=y,x error plus=xp,x error minus=xm,y error plus=yp,y error minus=ym] {
+x y xp xm yp ym\\
+85.0 10.7 4.0 4.0 3.6 3.4\\
+83.7 8.3 4.0 4.4 3.4 3.0\\
+82.3 7.3 4.0 4.3 3.0 2.6\\
+80.7 7.0 4.3 4.4 3.0 2.7\\
+};
+\addlegendentry{D: delay on}
+\addplot[green!45!black,only marks,mark=triangle,mark size=2.7pt,mark size=1.8pt,ebar] table[row sep=\\,x=x,y=y,x error plus=xp,x error minus=xm,y error plus=yp,y error minus=ym] {
+x y xp xm yp ym\\
+94.7 5.7 2.3 2.7 2.6 2.4\\
+};
+\addlegendentry{D: delay off}
+\node[font=\scriptsize,PrimaryColor,anchor=south east] at (axis cs:94.7,2.0) {$\eps=0.20$};
+\node[font=\scriptsize,PrimaryColor,anchor=south west] at (axis cs:90.0,0.3) {$\eps=0.01$};
+\end{axis}
+\begin{axis}[at={(reactive.east)},anchor=west,xshift=14mm,width=83.3mm,height=65mm,font=\footnotesize,title={Non-reactive traffic},title style={font=\footnotesize},xlabel={merged [\% of runs]},ylabel={traffic fault [\% of runs]},xmin=66,xmax=99,ymin=-0.6,ymax=17,grid=major,grid style={black!8},error bars/error bar style={thin,opacity=.4}]
+\addplot[black,only marks,mark=x,mark size=1.8pt,ebar] table[row sep=\\,x=x,y=y,x error plus=xp,x error minus=xm,y error plus=yp,y error minus=ym] {
+x y xp xm yp ym\\
+80.0 12.0 4.3 4.7 3.7 3.7\\
+};
+\addplot[orange!85!black,thick,mark=square*,mark size=1.8pt,ebar] table[row sep=\\,x=x,y=y,x error plus=xp,x error minus=xm,y error plus=yp,y error minus=ym] {
+x y xp xm yp ym\\
+82.7 3.0 4.0 4.4 2.0 1.7\\
+82.7 1.0 4.3 4.4 1.3 1.0\\
+82.0 0.0 4.3 4.3 0.0 0.0\\
+78.7 0.0 4.6 4.7 0.0 0.0\\
+};
+\addplot[PrimaryColor,very thick,mark=*,mark size=1.8pt,ebar] table[row sep=\\,x=x,y=y,x error plus=xp,x error minus=xm,y error plus=yp,y error minus=ym] {
+x y xp xm yp ym\\
+87.7 3.0 3.6 4.0 2.0 1.7\\
+89.7 2.0 3.3 3.7 1.7 1.3\\
+90.3 2.0 3.0 3.3 1.7 1.3\\
+87.0 0.3 3.7 4.0 0.7 0.3\\
+};
+\addplot[green!45!black,thick,mark=triangle*,mark size=1.8pt,ebar] table[row sep=\\,x=x,y=y,x error plus=xp,x error minus=xm,y error plus=yp,y error minus=ym] {
+x y xp xm yp ym\\
+72.7 9.0 5.0 5.0 3.3 3.0\\
+74.3 7.0 4.7 5.0 3.0 2.7\\
+74.7 6.7 5.0 5.0 3.0 2.7\\
+75.3 6.0 4.7 5.0 2.7 2.7\\
+};
+\addplot[green!45!black,only marks,mark=triangle,mark size=2.7pt,mark size=1.8pt,ebar] table[row sep=\\,x=x,y=y,x error plus=xp,x error minus=xm,y error plus=yp,y error minus=ym] {
+x y xp xm yp ym\\
+83.0 5.7 4.3 4.3 2.6 2.4\\
+};
+\node[font=\scriptsize,PrimaryColor,anchor=south west] at (axis cs:87.7,3.0) {$\eps=0.20$};
+\node[font=\scriptsize,PrimaryColor,anchor=south west] at (axis cs:87.0,0.3) {$\eps=0.01$};
+\end{axis}
+\node[anchor=north] at (76mm,-16mm) {\pgfplotslegendfromname{modelegend}};
+\end{tikzpicture}

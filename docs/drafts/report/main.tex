@@ -1,8 +1,10 @@
 % Overleaf main document. Set the compiler to pdfLaTeX.
 % Format: the team report template (template/style.cls, template/settings.tex).
+% Keep pdfLaTeX font metrics when previewing with Tectonic as well.
+\PassOptionsToPackage{type1}{libertine}
 \documentclass[english,font=libertine,onecolumn]{template/style}
 
-\usepackage{acro,booktabs,array,amsmath}
+\usepackage{acro,booktabs,array,amsmath,enumitem}
 % Figures are the pages of fig/figures.pdf, drawn from fig/figures.tex (see its header), so
 % that the free Overleaf plan compiles this document within its time limit.
 \input{content/report-format}
@@ -14,29 +16,23 @@
 \affil{Introduction to Autonomy Behaviors \enspace\textperiodcentered\enspace Final Project \enspace\textperiodcentered\enspace Prof.~Eunhyek Joa}
 \date{December 2026}
 
-\KOMAoptions{listof=totoc}
-\setcounter{tocdepth}{2}
+% Course format: at most 6 pages; about 2 pages of design, then results and analysis.
+% References and appendix are outside the six-page body (instructor clarification).
 \begin{document}
-\pagenumbering{roman}
 \maketitle
-\phantomsection\addcontentsline{toc}{section}{Abstract and Report Outline}
 \input{content/abstract}
-\medskip
-\input{content/scope}
+\input{content/design}
 \clearpage
-\tableofcontents
-\clearpage
-\pagenumbering{arabic}
-\input{content/introduction}
-\input{content/related}
-\input{content/setup}
-\input{content/method}
-\input{content/protocol}
+\reportpart{Part II\quad Results and analysis}{The held-out test, run once after the freeze}
 \input{content/results}
 \input{content/diagnosis}
+\clearpage
 \input{content/validity}
 \input{content/conclusion}
+\label{page:body-end}
+\clearpage
 \input{content/references}
+\clearpage
 \appendix
-\input{content/reproducibility}
+\input{content/appendix}
 \end{document}
