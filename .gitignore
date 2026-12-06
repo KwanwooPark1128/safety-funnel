@@ -23,3 +23,4 @@ results/**
 !results/**/*.md
 !results/runs/*/run.json
 !results/runs/*/episodes.jsonl
+!results/gifs/*.gif

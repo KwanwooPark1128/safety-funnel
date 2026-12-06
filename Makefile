@@ -41,7 +41,8 @@ help:
 	@echo "make prediction EXID_ROOT=... - prediction error of mainline cars, held out"
 	@echo "make scenes EXID_ROOT=... - what merging cars meet + real drivers' RSS -> config/exid_scenes.yaml"
 	@echo "make scene-check - drawn scenes against held-out exiD -> results/scene_validation.md"
-	@echo "make reproduce - full held-out batch (not implemented until week 8)"
+	@echo "make reproduce - rerun the held-out batches, then every table and GIF (about 7 h on 30 jobs)"
+	@echo "make reproduce ARGS=--quick - the same tables and GIFs from the archived runs (minutes)"
 	@echo "make clean     - remove caches and generated results"
 
 $(VENV)/bin/python:
@@ -121,9 +122,11 @@ scene-check: venv
 lint: venv
 	@$(PY) -m compileall -q src tests && echo "compile ok"
 
-reproduce:
-	@echo "not implemented yet -- DESIGN.md section 11"
-	@exit 1
+# Every table and GIF of the report from a clean checkout (tools/reproduce.py):
+# the held-out batches again (hours), then the reports, compared with the
+# archived ones, and the GIFs. ARGS="--quick" recomputes from the archived runs.
+reproduce: venv
+	$(PY) tools/reproduce.py $(ARGS)
 
 clean:
 	rm -rf .pytest_cache
