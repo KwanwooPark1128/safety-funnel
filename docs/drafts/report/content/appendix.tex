@@ -17,6 +17,7 @@ Terminal counts and raw RSS & \filepath{results/runs/heldout-abc-eps0.05/summary
 C's fault causes & \filepath{results/2026-12-03-c-fault-diagnosis-heldout.md}\\
 D's fault causes, delay removed & \filepath{results/2026-12-03-d-fault-diagnosis-heldout-latency-zero.md}\\
 S5, source-wise exceedance & \filepath{results/2026-12-03-s5-margin-exceedance.md}, producer commit \texttt{d420998}\\
+S7, second-machine check & \filepath{results/2026-12-05-s7-reproduction.md}\\
 Search/margin counterfactuals & \filepath{results/2026-12-02-search-or-margin-latency-work.md} and \filepath{results/2026-12-02-search-or-margin-latency-zero.md} (design split)\\
 Generator checks & \filepath{results/scene_validation.md}\\
 Fitted margin magnitudes & \filepath{config/margins.yaml}, \filepath{results/margin_budget.md}\\\bottomrule
@@ -36,12 +37,12 @@ S3 & C collision rate $\le$ D + 1\,pp; merges $\ge$ 95\% of D & Collision differ
 S4 & C p99 planning time $\le$ D/5 & Counted-summary ratio 0.0057; wall-summary ratio 0.0025 & pass$^*$\\
 S5 & Margin exceedance $\le$ 5\% & C lateral 15.0\% at 5\,s; longitudinal source-wise point-estimate sum $\le$ 2.4\% & fail\\
 S6 & Every arm merges $\ge$ 90\% in reactive traffic & A 93.3\%, B 90.7\%, C 92.7\%, D 82.3\% & fail (D)\\
-S7 & Same result on a second machine & Team design records pass; completed matching transcript not in checked result files & reported\\
+S7 & Same result on a second machine & \texttt{frozen-v1}, seeds 0--9: outcomes match the reference in 60/60 A--C and 20/20 D runs & pass\\
 S8 & Does C--D change across traffic modes? & Merge advantage changes; fault-advantage interval includes zero & descriptive\\\bottomrule
 \end{tabular}\end{center}
 $^*$S4 uses two archived operational summaries: p99 over per-run maximum counted delays, and the median of per-run wall p99. The full per-call sequence is not archived, so a pooled per-call p99 cannot be reconstructed. Both recorded summaries satisfy the threshold; the 1/175 factor refers only to the first.
 
-\paragraph{S7 evidence gap.} The team design lists S7 as passed; the analysis report refers to PRs \#11--\#12. The stored task file specifies expected 60/60 A--C and 20/20 D matches on seeds 0--9, but contains no completed transcript. These counts are not reverified here. The transcript should be attached for submission.
+\paragraph{S7 evidence.} The reference runs, \filepath{results/runs/reference-check-abc} and \filepath{reference-check-d}, were recorded at commit \texttt{9cb3da8} on a WSL2 laptop; between that commit and \texttt{frozen-v1} only \filepath{config/frozen_v1.yaml} changes. A second machine (native Linux) ran \texttt{frozen-v1} on design seeds 0--9 and matched every terminal outcome: 60/60 A--C and 20/20 D runs (\filepath{results/2026-12-05-s7-reproduction.md}). The check compares outcomes keyed by seed, arm and mode, not byte-identical logs or timing.
 
 \section{Statistical unit and interpretation}\label{app:statistics}
 For each scene seed, the sign tests compare the two arms' event counts summed over its reactive and non-reactive runs. Tied scene counts are omitted. This is an exact sign test on paired \emph{scene counts}; it is not an ordinary McNemar test on 600 independent binary pairs. Wilcoxon tests use per-scene fault-frame differences. All seven tests below form one Holm family.
@@ -99,7 +100,7 @@ D: per-gap, warm-started IPOPT & Reduces local-optimiser gap-selection failure, 
 Counted delay and logged wall time & Makes state evolution independent of batch load. Solver construction is separately logged and excluded; the delay fit has state-dependent errors.\\
 Freeze and failed-criterion retention & Keeps development from being mistaken for a fresh test. New methods or margin recalibration need new declared validation, not adjustment of these results.\\\bottomrule
 \end{tabular}\end{center}
-Before the freeze, the road-extension fix, locked environment, one-thread planners and design-split replays addressed concrete implementation risks. The S7 transcript remains an evidence item to attach. A fail-safe controller, calibrated clearance constraint, additional road geometries and camera/CARLA integrations are future work rather than demonstrated functionality.
+Before the freeze, the road-extension fix, locked environment, one-thread planners and design-split replays addressed concrete implementation risks. A fail-safe controller, calibrated clearance constraint, additional road geometries and camera/CARLA integrations are future work rather than demonstrated functionality.
 
 \section{Exploratory reading at selected fault budgets}\label{app:exploratory}
 This table selects, \emph{after observing the sweep}, the tested setting with the most merges subject to a limit on the observed pooled traffic-fault rate. It is descriptive selection on the test results, not a deployable tuning rule or a population-risk guarantee. D without delay is available only at $\eps=0.05$.
