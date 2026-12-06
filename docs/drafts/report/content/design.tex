@@ -1,5 +1,17 @@
 \reportpart{Part I\quad Design}{The November design review, updated to the frozen implementation}
 
+\noindent The week-4 design review answered four questions. Table~\ref{tab:questions} gives the final answers and the reason for each; Sections~\ref{sec:requirement}--\ref{sec:evaluation} give the details, and Section~\ref{sec:wrong} lists the assumptions that proved wrong.
+
+\par\smallskip\noindent\begin{minipage}{\linewidth}\centering\small\renewcommand{\arraystretch}{1.08}
+\captionof{table}{The four design questions: final answer and why.}\label{tab:questions}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.13\linewidth}>{\raggedright\arraybackslash}p{.45\linewidth}>{\raggedright\arraybackslash}p{.38\linewidth}@{}}\toprule
+Question & Final answer & Why\\\midrule
+Requirement & Merge from a lane that ends at $s=260$\,m into the adjacent lane, or stop; exiD-drawn scenes in reactive and non-reactive traffic & A deadline-bound gap choice in which model error, prediction error and planning delay all matter; exiD records many such merges\\
+Data and learning & exiD: 75 recordings fit scenes, traffic and prediction error; 18 reserved for checks. No learned policy & Every margin and scene value is measured or cited, not tuned; learning waits for the main comparison\\
+Method & One point-mass grid with no (A), constant (B) or look-ahead-dependent measured (C) margin; D a bicycle NLP per gap; one shared plant, tracker and counted delay & A--B--C isolates the margin; C--D asks whether fidelity is worth its compute in the same closed loop\\
+Evaluation & Merge, calibrated traffic fault, collision, planning time; S1--S8 declared Sep.\ 2026; 300 held-out scenes $\times$ 2 modes, run once & Rules and scenes fixed before any result; pairing by scene attributes differences to the planner\\\bottomrule
+\end{tabular}\end{minipage}\par\smallskip
+
 \section{Problem and objectives}\label{sec:requirement}
 A car in an ending lane must choose a gap, speed and crossing time before the lane ends. A point-mass model makes this search cheap but omits steering and tyre dynamics; a bicycle model describes more of the vehicle but costs more to optimise. We ask whether a \emph{measured tracking and prediction margin} lets the cheap planner approach the optimiser's merge--safety trade-off, and when a constant margin is sufficient.
 
@@ -37,3 +49,15 @@ All arms share a 200\,Hz dynamic-bicycle plant, tyre saturation, a 0.2\,s steeri
 \paragraph{Outcomes and safety.} Merge rate counts the terminal outcome \texttt{merged}; it does not require a fault-free trajectory. The traffic-fault metric flags unsafe cut-ins, following or ego-attributed collisions using RSS-derived distances~\cite{rss2017}, calibrated to the training humans' role-specific p95. It is a comparative metric, not legal fault or a proof of safety. Collision and road-departure outcomes are reported separately.
 
 \paragraph{Split and tests.} Development used seeds 0--249. After tag \texttt{frozen-v1}, seeds 1000--1299 were evaluated once per batch: all arms, both modes and $\eps\in\{0.20,0.10,0.05,0.01\}$. Delay-off and noise-none/small ablations exist at $\eps=0.05$ only. The declared S1--S8 operating point is $\eps=0.05$, large noise, delay on. The independent sampling unit is the scene seed, with both modes kept together: scene-level exact sign tests and Wilcoxon tests, Holm-corrected~\cite{holm1979} over seven tests across A--B, B--C and C--D; percentile paired-bootstrap 95\% intervals. Appendix~\ref{app:statistics} gives the exact implementation and interpretation.
+
+\section{What the week-4 design got wrong}\label{sec:wrong}
+\begin{center}\small\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.3\linewidth}>{\raggedright\arraybackslash}p{.66\linewidth}@{}}\toprule
+Week-4 assumption & What happened, and why\\\midrule
+A 400\,m road suffices & Cars projected past its end made phantom contacts (5 of 61 design-batch collisions); the road became 1044\,m with an explicit end check.\\
+Contacts, departures and clearance measure safety & Non-reactive traffic hits the ego regardless of blame, and raw RSS flags 177--203 of 300 runs per arm and mode (Appendix~\ref{app:outcomes}). Fault became RSS calibrated to exiD drivers, fixed before the held-out run.\\
+Measured error coverage makes C at least as safe as a fixed margin & C fails S2: covering tracking and prediction error is not interaction clearance; its faults are close cut-ins into short gaps (Section~\ref{sec:diagnosis}).\\
+Open-loop tracking errors (p95 0.42\,m lateral, 0.47\,m longitudinal) set the margin & With replanning and plan stitching, own tracking error stays in decimetres and other cars' prediction dominates beyond 3\,s; the lateral fit failed validation (S5).\\
+D's compute is a cost to report & Its counted delay (median 3.2\,s) shapes behaviour: removing it adds 10.3\,pp of merges. One solve also struggled to choose a side of traffic, hence per-gap solves.\\
+CARLA control integration comes next & Deferred until the frozen comparison was done; a one-scene CARLA/Autoware replay exists only as a presentation demo.\\\bottomrule
+\end{tabular}\end{center}

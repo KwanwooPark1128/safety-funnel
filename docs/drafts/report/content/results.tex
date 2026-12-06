@@ -1,6 +1,6 @@
 \section{Held-out results}\label{sec:results}
 % Sources: results/2026-12-03-pass-criteria.md and heldout-*/summary.md.
-Each arm has 600 runs per setting: 300 scenes in each of two traffic modes. All runs remain in the denominator, including void runs. We first show modes separately, as planned; pooled figures below summarise the same paired scenes. Percentage-point differences are denoted pp.
+Each arm has 600 runs per setting: 300 held-out scenes (seeds 1000--1299) in each of two traffic modes; the 14 batches hold 16\,800 episodes. All runs remain in the denominator, including void runs. We first show modes separately, as planned; pooled figures below summarise the same paired scenes. Percentage-point differences are denoted pp.
 
 \par\smallskip\noindent\begin{minipage}{\linewidth}\centering
 \includegraphics[width=\linewidth,page=4]{fig/figures.pdf}
@@ -36,7 +36,7 @@ Removing D's delay at $\eps=0.05$ increases its pooled merge rate from 78.5\% to
 Reactive traffic helps D's merges reach 82.3\%, but this is below S6's 90\% target; without delay it reaches 94.7\%. C's merge lead over D is larger in non-reactive traffic ($15.7$ against $10.3$\,pp; reactive minus non-reactive difference $-5.3$\,pp $[-9.0,-1.7]$). The corresponding fault-lead difference is unresolved $[-3.7,1.0]$. These mode comparisons are exploratory.
 
 \subsection{Declared pass criteria}\label{sec:verdicts}
-The point-estimate rules are retained as declared, including failed criteria. S1, S3, S4 and S7 pass; S2, S5 and S6 fail; S8 is descriptive. For S7, a second machine reran the frozen code on design seeds 0--9 and matched every reference outcome (Appendix~\ref{app:criteria}). Table~\ref{tab:criteria-main} provides the short reading; the full measurements and tests are in the appendix.
+The point-estimate rules are retained as declared, including failed criteria. S1, S3, S4 and S7 pass; S2, S5 and S6 fail; S8 is descriptive. For S7, a second machine reran the frozen code on design seeds 0--9 and matched every reference outcome (Appendix~\ref{app:criteria}). No threshold changed after the September declaration. Two definitions were fixed later but before the held-out run: S1--S2's violation is the calibrated traffic fault, adopted on 30 November because raw RSS flagged most runs of every arm (still reported, Appendix~\ref{app:outcomes}), and judging uses the \texttt{large} noise level. S4 uses per-run timing summaries because the per-call sequence was not archived. Table~\ref{tab:criteria-main} provides the short reading; the full measurements and tests are in the appendix.
 
 \par\smallskip\noindent\begin{minipage}{\linewidth}\centering\small
 \captionof{table}{Declared criteria: compact reading. S4 uses the available timing summaries; S7 compares terminal outcomes on seeds 0--9.}\label{tab:criteria-main}
@@ -52,3 +52,5 @@ S7 & Second-machine reproduction & pass\\
 S8 & Whether C--D changes across traffic modes & descriptive\\\bottomrule
 \end{tabular}\end{minipage}\par\smallskip
 Neither a failed criterion nor a non-significant test was repaired by changing the method after the hold-out.
+
+\paragraph{Closed-loop examples.} \filepath{results/gifs/} replays four design scenes through the batch code, each the lowest design seed matching a fixed outcome rule; every replay matches its archived row. In seed 0 all arms merge. In seed 98, A, with no margin, changes lane early and hits a car with its front at 3.8\,s; B and C wait until about 9\,s, and D stops. In seed 6, C cuts in close behind a leader that starts 2.4\,m away, the S2 pattern of Section~\ref{sec:diagnosis}, while B waits and merges cleanly. In seed 30, D cuts in ahead of a follower closing at 13.5\,m/s while following plans up to 2.2\,s old. They illustrate failure modes and enter no statistic.
