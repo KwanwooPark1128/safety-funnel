@@ -1,6 +1,6 @@
 \section{Held-out results}\label{sec:results}
 % Sources: results/2026-12-03-pass-criteria.md and heldout-*/summary.md.
-Each arm has 600 runs per setting: 300 held-out scenes (seeds 1000--1299) in each of two traffic modes; the 14 batches hold 16\,800 episodes. All runs remain in the denominator, including void runs. We first show modes separately, as planned; pooled figures below summarise the same paired scenes. Percentage-point differences are denoted pp.
+Each arm has 600 runs per setting: 300 held-out scenes (seeds 1000--1299) in each of two traffic modes; the 14 batches hold 16\,800 episodes. All runs remain in the denominator, including void runs. Percentage-point differences are denoted pp.
 
 \par\smallskip\noindent\begin{minipage}{\linewidth}\centering
 \includegraphics[width=\linewidth,page=4]{fig/figures.pdf}
@@ -53,4 +53,4 @@ S8 & Whether C--D changes across traffic modes & descriptive\\\bottomrule
 \end{tabular}\end{minipage}\par\smallskip
 Neither a failed criterion nor a non-significant test was repaired by changing the method after the hold-out.
 
-\paragraph{Closed-loop examples.} \filepath{results/gifs/} replays four design scenes through the batch code, each the lowest design seed matching a fixed outcome rule; every replay matches its archived row. In seed 0 all arms merge. In seed 98, A, with no margin, changes lane early and hits a car with its front at 3.8\,s; B and C wait until about 9\,s, and D stops. In seed 6, C cuts in close behind a leader that starts 2.4\,m away, the S2 pattern of Section~\ref{sec:diagnosis}, while B waits and merges cleanly. In seed 30, D cuts in ahead of a follower closing at 13.5\,m/s while following plans up to 2.2\,s old. They illustrate failure modes and enter no statistic.
+\paragraph{Closed-loop GIFs.} \filepath{results/gifs/} replays four design scenes picked by fixed outcome rules, each checked against its archived row: all arms merge (seed 0); A collides without a margin (98); C cuts in close behind a leader 2.4\,m away, the S2 pattern (6); D cuts in ahead of a fast follower on plans up to 2.2\,s old (30). They enter no statistic.

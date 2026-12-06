@@ -1,10 +1,10 @@
 \reportpart{Part I\quad Design}{The November design review, updated to the frozen implementation}
 
-\noindent The week-4 design review answered four questions. Table~\ref{tab:questions} gives the final answers and the reason for each; Sections~\ref{sec:requirement}--\ref{sec:evaluation} give the details, and Section~\ref{sec:wrong} lists the assumptions that proved wrong.
+\noindent Table~\ref{tab:questions} answers the four questions of the week-4 design review; Sections~\ref{sec:requirement}--\ref{sec:evaluation} give details and Section~\ref{sec:wrong} what proved wrong.
 
 \par\smallskip\noindent\begin{minipage}{\linewidth}\centering\small\renewcommand{\arraystretch}{1.08}
 \captionof{table}{The four design questions: final answer and why.}\label{tab:questions}
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.13\linewidth}>{\raggedright\arraybackslash}p{.45\linewidth}>{\raggedright\arraybackslash}p{.38\linewidth}@{}}\toprule
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.13\linewidth}>{\raggedright\arraybackslash}p{.44\linewidth}>{\raggedright\arraybackslash}p{.37\linewidth}@{}}\toprule
 Question & Final answer & Why\\\midrule
 Requirement & Merge from a lane that ends at $s=260$\,m into the adjacent lane, or stop; exiD-drawn scenes in reactive and non-reactive traffic & A deadline-bound gap choice in which model error, prediction error and planning delay all matter; exiD records many such merges\\
 Data and learning & exiD: 75 recordings fit scenes, traffic and prediction error; 18 reserved for checks. No learned policy & Every margin and scene value is measured or cited, not tuned; learning waits for the main comparison\\
@@ -15,49 +15,29 @@ Evaluation & Merge, calibrated traffic fault, collision, planning time; S1--S8 d
 \section{Problem and objectives}\label{sec:requirement}
 A car in an ending lane must choose a gap, speed and crossing time before the lane ends. A point-mass model makes this search cheap but omits steering and tyre dynamics; a bicycle model describes more of the vehicle but costs more to optimise. We ask whether a \emph{measured tracking and prediction margin} lets the cheap planner approach the optimiser's merge--safety trade-off, and when a constant margin is sufficient.
 
-The task is one adjacent-lane merge on a straight road: three 3.5\,m through lanes and an ending lane at $s=260$\,m. The ego must be wholly inside a through lane before that point, or stop. Figure~\ref{fig:setup} is schematic; scenes are drawn from exiD statistics, not replayed human trajectories. Perception, pedestrians, intersections and real-vehicle deployment are outside this evaluation.
-
-\par\smallskip\noindent\begin{minipage}{\linewidth}\centering
-\includegraphics[width=.75\linewidth,page=1]{fig/figures.pdf}
-\captionof{figure}{Ending-lane merge. The ego chooses when and where to enter a gap whose size and relative speeds are drawn from exiD.}\label{fig:setup}
-\end{minipage}\par\smallskip
+The task is one adjacent-lane merge on a straight road: three 3.5\,m through lanes and an ending lane at $s=260$\,m. The ego must be wholly inside a through lane before that point, or stop. Scenes are drawn from exiD statistics (Figure~\ref{fig:setup}), not replayed. Perception, pedestrians, intersections and real-vehicle deployment are outside this evaluation.
 
 \section{Data and measured margins}\label{sec:data}
-\paragraph{Data roles.} Of 93 exiD recordings~\cite{exid2022}, 75 supply scene distributions, fitted IDM traffic~\cite{idm2000} and prediction-margin calibration; 18 are reserved from fitting for comparisons and checks. The latter were also consulted when choosing constant-velocity prediction over IDM, so they are not an untouched model-selection test (Appendix~\ref{app:data}). Entry speeds, gaps and relative speeds are drawn within training p1--p99, with dependence represented by a Gaussian copula. Other vehicles keep their lanes; reactive traffic sees the ego and may brake, while non-reactive traffic ignores it. Measured anticipatory yielding is rare (1.5\%).
+\paragraph{Data roles.} Of 93 exiD recordings~\cite{exid2022}, 75 supply scene distributions, fitted IDM traffic~\cite{idm2000} and prediction-margin calibration; 18 are reserved from fitting for comparisons and checks. The latter were also consulted when choosing constant-velocity prediction over IDM, so they are not an untouched model-selection test (Appendix~\ref{app:data}). Entry speeds, gaps and relative speeds are drawn within training p1--p99, with dependence represented by a Gaussian copula. Other vehicles keep their lanes; reactive traffic sees the ego and may brake, while non-reactive traffic ignores it.
+
+\par\smallskip\noindent\begin{minipage}{\linewidth}\centering
+\includegraphics[width=.62\linewidth,page=1]{fig/figures.pdf}
+\captionof{figure}{Ending-lane merge; gap sizes and relative speeds are drawn from exiD.}\label{fig:setup}
+\end{minipage}\par\smallskip
 
 \paragraph{Margin construction.} Let $\tau$ be look-ahead, $e_\parallel$ and $e_\perp$ longitudinal and lateral tracking errors, and $e_{\mathrm{pred}}$ another car's longitudinal prediction error. C uses empirical quantiles $\widehat Q$, fitted before the simulation hold-out:
 \begin{equation}\begin{aligned}
 m_\parallel(\tau,\eps)&=\widehat Q_{1-\eps/2}(|e_\parallel|;\tau)+\widehat Q_{1-\eps/2}(|e_{\mathrm{pred}}|;\tau),\\
 m_\perp(\tau,\eps)&=\widehat Q_{1-\eps/2}(|e_\perp|;\tau).
 \end{aligned}\label{eq:margin}\end{equation}
-Tracking is measured by driving planned manoeuvres through the shared plant and tracker at three noise levels; prediction calibration uses 51\,667 starts. The two longitudinal error sources receive $\eps/2$ each: the union bound motivates a pointwise target $\eps$ without assuming independence. Empirical quantiles do not guarantee that target on new data, over an entire trajectory, or across all cars. Thus $\eps=0.05$ is \emph{not} a 5\% collision-risk certificate.
+Tracking is measured by driving planned manoeuvres through the shared plant and tracker at three noise levels; prediction calibration uses 51\,667 starts. The two longitudinal error sources receive $\eps/2$ each: the union bound motivates a pointwise target $\eps$ without assuming independence. Empirical quantiles guarantee nothing on new data, so $\eps=0.05$ is \emph{not} a 5\% collision-risk certificate.
 
 \section{Planning and closed-loop implementation}\label{sec:method}
-\begin{center}\small\renewcommand{\arraystretch}{1.05}
-\begin{tabular}{@{}llll@{}}\toprule
-\textbf{Arm} & \textbf{Planning model/search} & \textbf{Margin} & \textbf{Comparison role}\\\midrule
-A & point mass / grid & zero & need for a margin\\
-B & point mass / same grid & pooled longitudinal constant & cheap baseline\\
-C & point mass / same grid & per-look-ahead measured & proposed allocation\\
-D & kinematic bicycle / NLP & measured, own tracking & fidelity/search alternative\\\bottomrule
-\end{tabular}\end{center}
-B pools each longitudinal error source over the horizon; B and C share the \emph{same lateral margin}. A--C generate lateral quintics and longitudinal quartics~\cite{werling2010}, reject dynamically infeasible or traffic-conflicting trajectories, and choose the least-cost survivor. With no survivor they hold lane and brake. D uses the same cost weights, envelope, traffic checks and fallback, solving once per target-lane gap with CasADi/IPOPT~\cite{casadi2019,ipopt2006}, following the idea of distinct local manoeuvre classes~\cite{degroot2024}. It is warm-started and has a 6\,s counted-compute deadline, leaving 1\,s of the 7\,s horizon. C--D changes \emph{both model and search}; it cannot isolate fidelity alone.
+A is the reference without a margin and B the cheap baseline; C is the proposal and D the fidelity and search alternative (Table~\ref{tab:questions}). B pools each longitudinal error source over the horizon; B and C share the \emph{same lateral margin}. A--C generate lateral quintics and longitudinal quartics~\cite{werling2010}, reject dynamically infeasible or traffic-conflicting trajectories, and choose the least-cost survivor. With no survivor they hold lane and brake. D uses the same cost weights, envelope, traffic checks and fallback, solving once per target-lane gap with CasADi/IPOPT~\cite{casadi2019,ipopt2006}, following the idea of distinct local manoeuvre classes~\cite{degroot2024}. It is warm-started and has a 6\,s counted-compute deadline, leaving 1\,s of the 7\,s horizon. C--D changes \emph{both model and search}; it cannot isolate fidelity alone.
 
-All arms share a 200\,Hz dynamic-bicycle plant, tyre saturation, a 0.2\,s steering lag adopted from a published testbed~\cite{costley2017}, and a 50\,Hz Stanley/PI tracker~\cite{stanley2006}. Planning runs at 10\,Hz. Ego pose noise is scaled from freeway localisation requirements~\cite{reid2019}; traffic state is supplied. A plan takes effect after a deterministic, one-core-calibrated counted delay; the previous plan remains active meanwhile. This tests stale decisions reproducibly. It does not measure an optimised real-time MPC implementation (Appendix~\ref{app:implementation}).
+All arms share a 200\,Hz dynamic-bicycle plant, tyre saturation, a 0.2\,s steering lag adopted from a published testbed~\cite{costley2017}, and a 50\,Hz Stanley/PI tracker~\cite{stanley2006}. Planning runs at 10\,Hz. Ego pose noise is scaled from freeway localisation requirements~\cite{reid2019}; traffic state is supplied. A plan takes effect after a deterministic, one-core-calibrated counted delay; the previous plan remains active meanwhile. This tests stale decisions reproducibly, not an optimised real-time MPC (Appendix~\ref{app:implementation}).
 
 \section{Evaluation protocol}\label{sec:evaluation}
 \paragraph{Outcomes and safety.} Merge rate counts the terminal outcome \texttt{merged}; it does not require a fault-free trajectory. The traffic-fault metric flags unsafe cut-ins, following or ego-attributed collisions using RSS-derived distances~\cite{rss2017}, calibrated to the training humans' role-specific p95. It is a comparative metric, not legal fault or a proof of safety. Collision and road-departure outcomes are reported separately.
 
-\paragraph{Split and tests.} Development used seeds 0--249. After tag \texttt{frozen-v1}, seeds 1000--1299 were evaluated once per batch: all arms, both modes and $\eps\in\{0.20,0.10,0.05,0.01\}$. Delay-off and noise-none/small ablations exist at $\eps=0.05$ only. The declared S1--S8 operating point is $\eps=0.05$, large noise, delay on. The independent sampling unit is the scene seed, with both modes kept together: scene-level exact sign tests and Wilcoxon tests, Holm-corrected~\cite{holm1979} over seven tests across A--B, B--C and C--D; percentile paired-bootstrap 95\% intervals. Appendix~\ref{app:statistics} gives the exact implementation and interpretation.
-
-\section{What the week-4 design got wrong}\label{sec:wrong}
-\begin{center}\small\renewcommand{\arraystretch}{1.08}
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.3\linewidth}>{\raggedright\arraybackslash}p{.66\linewidth}@{}}\toprule
-Week-4 assumption & What happened, and why\\\midrule
-A 400\,m road suffices & Cars projected past its end made phantom contacts (5 of 61 design-batch collisions); the road became 1044\,m with an explicit end check.\\
-Contacts, departures and clearance measure safety & Non-reactive traffic hits the ego regardless of blame, and raw RSS flags 177--203 of 300 runs per arm and mode (Appendix~\ref{app:outcomes}). Fault became RSS calibrated to exiD drivers, fixed before the held-out run.\\
-Measured error coverage makes C at least as safe as a fixed margin & C fails S2: covering tracking and prediction error is not interaction clearance; its faults are close cut-ins into short gaps (Section~\ref{sec:diagnosis}).\\
-Open-loop tracking errors (p95 0.42\,m lateral, 0.47\,m longitudinal) set the margin & With replanning and plan stitching, own tracking error stays in decimetres and other cars' prediction dominates beyond 3\,s; the lateral fit failed validation (S5).\\
-D's compute is a cost to report & Its counted delay (median 3.2\,s) shapes behaviour: removing it adds 10.3\,pp of merges. One solve also struggled to choose a side of traffic, hence per-gap solves.\\
-CARLA control integration comes next & Deferred until the frozen comparison was done; a one-scene CARLA/Autoware replay exists only as a presentation demo.\\\bottomrule
-\end{tabular}\end{center}
+\paragraph{Split and tests.} Development used seeds 0--249. After tag \texttt{frozen-v1}, seeds 1000--1299 were evaluated once per batch: all arms, both modes and $\eps\in\{0.20,0.10,0.05,0.01\}$. Delay and noise ablations exist at $\eps=0.05$ only. The declared S1--S8 operating point is $\eps=0.05$, large noise, delay on. The independent sampling unit is the scene seed, with both modes kept together: scene-level exact sign tests and Wilcoxon tests, Holm-corrected~\cite{holm1979} over seven tests across A--B, B--C and C--D; percentile paired-bootstrap 95\% intervals (Appendix~\ref{app:statistics}).

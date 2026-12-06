@@ -1,6 +1,18 @@
+\section{What the week-4 design got wrong}\label{sec:wrong}
+\begin{center}\small\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.3\linewidth}>{\raggedright\arraybackslash}p{.66\linewidth}@{}}\toprule
+Week-4 assumption & What happened, and why\\\midrule
+A 400\,m road suffices & Cars projected past its end made phantom contacts (5 of 61 design-batch collisions); the road became 1044\,m with an explicit end check.\\
+Contacts, departures and clearance measure safety & Non-reactive traffic hits the ego regardless of blame, and raw RSS flags 177--203 of 300 runs per arm and mode (Appendix~\ref{app:outcomes}). Fault became RSS calibrated to exiD drivers, fixed before the held-out run.\\
+Measured error coverage makes C at least as safe as a fixed margin & C fails S2: covering tracking and prediction error is not interaction clearance; its faults are close cut-ins into short gaps (Section~\ref{sec:diagnosis}).\\
+Open-loop tracking errors (p95 0.42\,m lateral, 0.47\,m longitudinal) set the margin & With replanning and plan stitching, own tracking error stays in decimetres and other cars' prediction dominates beyond 3\,s; the lateral fit failed validation (S5).\\
+D's compute is a cost to report & Its counted delay (median 3.2\,s) shapes behaviour: removing it adds 10.3\,pp of merges. One solve also struggled to choose a side of traffic, hence per-gap solves.\\
+CARLA control integration comes next & Deferred until the frozen comparison was done; a one-scene CARLA/Autoware replay exists only as a presentation demo.\\\bottomrule
+\end{tabular}\end{center}
+
 \section{Validity, implementation risks and scope}\label{sec:validity}
 \paragraph{What is held out.} New simulation seeds test the frozen system within one fitted scene generator, not unseen road geometries or real traffic. exiD recording hold-out and simulation seed hold-out are different splits. Recording checks informed predictor selection and some generator choices; their use weakens external-validation claims without invalidating the recorded frozen-system comparison. Scene validation also finds a target-lane follower in 62.4\% of generated scenes versus 53.1\% in the recording checks. No new vehicles enter during a run; traffic does not change lanes. Calibration to data does not show that the simulator reproduces human reactions.
 
 \paragraph{What timing establishes.} D is a particular stock IPOPT implementation with warm starts, per-gap solves and a counted deadline. Solver-construction time is excluded from its planning-time summaries; run records track it separately. In a one-core development check the median real/count ratio is 0.95, while 11\% of plans take over twice the charged delay. This tail may understate staleness, but closed-loop performance need not change monotonically with delay, so there is no general one-sided timing guarantee. An optimised or differently formulated MPC could rank differently.
 
-\paragraph{Risks caught before the freeze.} Section~\ref{sec:wrong} lists the design errors found before the freeze. Single-thread execution and locked dependencies address contention and machine differences. The evaluation retained S2 failure already seen during development and the later S5 failure. These controls improve interpretability; they do not repair coverage or supply an invariant safety funnel. Appendix~\ref{app:implementation} records the decision rationale and remaining evidence gaps.
+\paragraph{Risks caught before the freeze.} Beyond the corrections above, single-thread execution and locked dependencies address contention and machine differences. The evaluation retained S2 failure already seen during development and the later S5 failure. These controls improve interpretability; they do not repair coverage or supply an invariant safety funnel. Appendix~\ref{app:implementation} records the decision rationale and remaining evidence gaps.
