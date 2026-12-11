@@ -1,0 +1,165 @@
+{
+  "source_commit": "42d4b16f298f334f0a3cb03ad33f86ce3a2bc9d3",
+  "files": {
+    "gallery.html": {
+      "sha256": "4f28e56ff11447db11f85392c60b68f6cc17d609e14b431af4bbe1b51b17a5ab",
+      "bytes": 5182
+    },
+    "REPORT_EN.md": {
+      "sha256": "858ec804a5990c5695c02ed136b5b378a8f8b9cf5fc0cc798a025524acb73a28",
+      "bytes": 6848
+    },
+    "EVIDENCE.json": {
+      "sha256": "6e7cd2f824137402d773165d1fab4c58be26f08c56e545c9bd37d04ce7e45954",
+      "bytes": 30947
+    },
+    "videos/core_wide_gap_B.mp4": {
+      "sha256": "cd68819ade1767218862aec3758b3a70e95516ac493f74ae0c6bc123df818172",
+      "bytes": 606094
+    },
+    "videos/paired_closing_rear_D_nlp_baseline.mp4": {
+      "sha256": "ca2440f3ca2aab39e45b32e63eec357f5bbf7a0c7213d092e2dabedafbad8778",
+      "bytes": 693338
+    },
+    "videos/core_wide_gap_A.mp4": {
+      "sha256": "91ebb07cb5d58c2d00e213c43d592a57d77e32765cad64f9ddb48ad31da36900",
+      "bytes": 629509
+    },
+    "videos/core_wide_gap_C.mp4": {
+      "sha256": "7844b5d81c84474208d7473e1488155c1967c448f9ae793b6a73b8f31dc392a6",
+      "bytes": 667259
+    },
+    "videos/paired_closing_rear_D_nlp_validated_feasible_v1.mp4": {
+      "sha256": "3ce94b1333d988493570ceba60635be3994054ac988fa1a0d71ad844f262bff9",
+      "bytes": 697025
+    },
+    "videos/core_dense_mixed_8_A.mp4": {
+      "sha256": "2d7a349227d7163435a49bc21b849072d3e61cf7245c390ac87ad44fa93feefa",
+      "bytes": 1020765
+    },
+    "videos/core_closing_rear_A.mp4": {
+      "sha256": "69899e0f869a8934b5dbce8bce0e4a93bea18ed9235e87bc0dff349c3d9e21e0",
+      "bytes": 824045
+    },
+    "videos/core_dense_mixed_8_B.mp4": {
+      "sha256": "df86aafe4e24fa4197a761f65b14d7917d184684d3c2e4f2092814a32c11eeae",
+      "bytes": 990203
+    },
+    "videos/paired_wide_gap_D_nlp_baseline.mp4": {
+      "sha256": "389b1e0e650b89869331069c812f1376f61f4d428f37f1e1d1eabc2e575fc390",
+      "bytes": 664835
+    },
+    "videos/core_dense_mixed_8_D.mp4": {
+      "sha256": "9bbc7bae64b2bfc2a07325cc07eb3a00ccdde3c5912c39ebf1074681b89d7999",
+      "bytes": 765335
+    },
+    "videos/core_closing_rear_C.mp4": {
+      "sha256": "b387b066c128215642a717d242048e3cc12a7ef7eea5ee74b984cf1051d673a7",
+      "bytes": 718241
+    },
+    "videos/core_wide_gap_D.mp4": {
+      "sha256": "838d2198aa1cf942d2421d42a5c3e43a364726055495ce2c1099505cbe16b88b",
+      "bytes": 554502
+    },
+    "videos/paired_dense_mixed_8_D_nlp_validated_feasible_v1.mp4": {
+      "sha256": "9e293f0a99558b518b7fa12589c42b0829d889d0b638a10ba209b9da0e04c0c6",
+      "bytes": 771784
+    },
+    "videos/core_closing_rear_D.mp4": {
+      "sha256": "c76f36ce43cef7124f5bd235179de33e1ae349d4c729ebac369cc8b03ce70fc2",
+      "bytes": 702051
+    },
+    "videos/core_dense_mixed_8_C.mp4": {
+      "sha256": "563bf177c4c199fc7844e49f8b732a7ceb611ff31647d92ef08b290da9f83561",
+      "bytes": 796619
+    },
+    "videos/paired_dense_mixed_8_D_nlp_baseline.mp4": {
+      "sha256": "0c5457a2915c23e84bf596fde1d817e4a6dc693dec092469085a0f6ca1afcfa7",
+      "bytes": 765558
+    },
+    "videos/paired_wide_gap_D_nlp_validated_feasible_v1.mp4": {
+      "sha256": "05396eadf6a024d8e3e793c67ad1d844225292d4c23378dbad80dfd247326be6",
+      "bytes": 671709
+    },
+    "videos/core_closing_rear_B.mp4": {
+      "sha256": "b6ead1928779b28b35657a756907b92e482c6c4f2f62d18288e99b361f1f0a93",
+      "bytes": 804387
+    },
+    "posters/core_dense_mixed_8_D.jpg": {
+      "sha256": "01fbc20414e74e77466ec8fc509c7e107b235495fee88396f7944d746fe0a6b9",
+      "bytes": 30851
+    },
+    "posters/paired_wide_gap_D_nlp_validated_feasible_v1.jpg": {
+      "sha256": "b95875fc3b465b334a9a4dfe40dbd2be8c765c98ed64e033ad75861ee57d37f8",
+      "bytes": 29177
+    },
+    "posters/paired_closing_rear_D_nlp_validated_feasible_v1.jpg": {
+      "sha256": "d2818cbc6d0cafcd34ea28bf1ad6af06060a6b6bd0ec1f3e24ad4e2143359782",
+      "bytes": 31186
+    },
+    "posters/core_closing_rear_B.jpg": {
+      "sha256": "55ef6d51b30265f39d455820f0dfedda8e091b7f12eed52ea75cccacf2b39465",
+      "bytes": 30899
+    },
+    "posters/paired_closing_rear_D_nlp_baseline.jpg": {
+      "sha256": "6f08d2767422a0aa8db5af66c08ec6a5b671de4b9eace8a891d3713dc1fc0750",
+      "bytes": 31145
+    },
+    "posters/paired_dense_mixed_8_D_nlp_baseline.jpg": {
+      "sha256": "57cf7ffe4a930291962180b8e8a3248418df2fe1a6cd534ae55403e20a20e450",
+      "bytes": 30830
+    },
+    "posters/core_wide_gap_C.jpg": {
+      "sha256": "cb530030c62d57fda416e3bed2be1c1c9f109d1004e6a9d9bdd205e808931cac",
+      "bytes": 29576
+    },
+    "posters/core_wide_gap_A.jpg": {
+      "sha256": "40eb5441dd4c8df5ae6e25d0e5585e8dbfbc53e5c6d36f10937b5587662ce60e",
+      "bytes": 30026
+    },
+    "posters/core_dense_mixed_8_B.jpg": {
+      "sha256": "059aa8daf29adbd8dfc172d2aa4078b5386c086befd150710178e428993c1c1d",
+      "bytes": 30542
+    },
+    "posters/core_wide_gap_D.jpg": {
+      "sha256": "b202abc5b297cd612bd405abaffd40a870d28c56de5885d91dae5c19c8f7e9f1",
+      "bytes": 29204
+    },
+    "posters/core_dense_mixed_8_C.jpg": {
+      "sha256": "231cc35c1225f37fca264c7948f555ffd3920f6be5f34b837dce5f872fae399e",
+      "bytes": 31591
+    },
+    "posters/core_closing_rear_A.jpg": {
+      "sha256": "ceeb5ca572e873f71e7ce7ea591713f674395bf97f67a80f65feaaebf4c61b10",
+      "bytes": 30714
+    },
+    "posters/paired_wide_gap_D_nlp_baseline.jpg": {
+      "sha256": "da850a4b96f8557c20f1a994dbe022555addc0482ad62f84714e9983ad96de7d",
+      "bytes": 28592
+    },
+    "posters/core_dense_mixed_8_A.jpg": {
+      "sha256": "620c0ab38f6301eaf0a5e73d4ee545b01d9d1cd305a4c2279b9881a95fcad174",
+      "bytes": 32494
+    },
+    "posters/core_closing_rear_C.jpg": {
+      "sha256": "90f914c9e4d86d5c5dfbcbd16ef55c43108fe10386b1e32db661fba5b48bac02",
+      "bytes": 29627
+    },
+    "posters/core_closing_rear_D.jpg": {
+      "sha256": "c4a7cca9fe932b369a91769b85a4ebe5d01a5c9b0f5c7ddb59fb138b50d56b80",
+      "bytes": 31202
+    },
+    "posters/paired_dense_mixed_8_D_nlp_validated_feasible_v1.jpg": {
+      "sha256": "ed36bc1b215e48d8458a4d128cd98db2f286fafb4e26f255bfb3b9b9d0c134e2",
+      "bytes": 30871
+    },
+    "posters/core_wide_gap_B.jpg": {
+      "sha256": "1eb4b7b5dcdbb82976a1cf823e7e878234e38c9f03dad69ef54005ff96e96922",
+      "bytes": 30828
+    },
+    "VALIDATION.txt": {
+      "sha256": "1e3a65891ea51d02d7b902bb791cf2884819a4107a11540283f21e3bc1f785f8",
+      "bytes": 491
+    }
+  }
+}
